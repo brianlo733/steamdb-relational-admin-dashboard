@@ -1,0 +1,1812 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SteamDB Admin — 關聯式資料庫模擬後台 (ERD Demo)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            steam: {
+              darkest: '#171a21',
+              dark: '#1b2838',
+              card: '#213145',
+              hover: '#2a475e',
+              blue: '#66c0f4',
+              bright: '#1a9fff',
+              green: '#5c7e10',
+              greenBright: '#75b022',
+              text: '#c7d5e0',
+              muted: '#8f98a0',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* 自訂捲軸以配合 Steam 深色主題 */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #171a21;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2a475e;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #66c0f4;
+    }
+    .steam-gradient {
+      background: linear-gradient(135deg, #1b2838 0%, #171a21 100%);
+    }
+    .steam-header-glow {
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+    }
+  </style>
+</head>
+<body class="bg-steam-darkest text-steam-text font-sans antialiased min-h-screen flex flex-col selection:bg-steam-bright selection:text-white">
+
+  <!-- 頂部導航欄 (Top Header) -->
+  <header class="bg-steam-darkest border-b border-steam-hover/60 steam-header-glow sticky top-0 z-30">
+    <div class="max-w-full mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Logo 與標題 -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-steam-bright to-steam-hover flex items-center justify-center shadow-lg border border-steam-blue/30">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold text-white tracking-wide">SteamDB Relational Admin</h1>
+            <span class="px-2 py-0.5 text-[11px] font-mono font-semibold rounded bg-steam-hover text-steam-blue border border-steam-blue/30">16 TABLES ERD</span>
+          </div>
+          <p class="text-xs text-steam-muted hidden sm:block">關聯式資料庫後台管理模擬系統 · 支援 PK/FK 參照完整性與關聯追蹤</p>
+        </div>
+      </div>
+
+      <!-- 工具列按鈕 (Action Buttons) -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="openErdModal()" class="px-3 py-2 rounded-lg bg-steam-card hover:bg-steam-hover text-steam-blue border border-steam-blue/30 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="3" width="6" height="6" rx="1"></rect>
+            <rect x="15" y="3" width="6" height="6" rx="1"></rect>
+            <rect x="9" y="15" width="6" height="6" rx="1"></rect>
+            <path d="M6 9v3a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V9"></path>
+          </svg>
+          <span>檢視 ERD 關聯圖譜</span>
+        </button>
+
+        <button onclick="openSheetSyncModal()" id="sheet-sync-header-btn" class="px-3 py-2 rounded-lg bg-steam-card hover:bg-steam-hover text-sky-300 border border-sky-400/35 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition cursor-pointer">
+          <span id="sheet-sync-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+          <span>Google Sheet 同步</span>
+        </button>
+
+        <button onclick="openSqlModal()" class="px-3 py-2 rounded-lg bg-steam-card hover:bg-steam-hover text-emerald-300 border border-emerald-500/30 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <polyline points="16 18 22 12 16 6"></polyline>
+            <polyline points="8 6 2 12 8 18"></polyline>
+          </svg>
+          <span>匯出 SQL DDL</span>
+        </button>
+
+        <button onclick="confirmResetData()" class="px-3 py-2 rounded-lg bg-steam-dark hover:bg-rose-950/60 text-steam-muted hover:text-rose-300 border border-white/10 hover:border-rose-500/40 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition cursor-pointer" title="還原初始示範數據">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+          <span class="hidden md:inline">重置數據</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主體工作區 (Main Workspace) -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- 左側邊欄：16 個 Entities 分類選單 -->
+    <aside class="w-full lg:w-72 bg-steam-dark border-b lg:border-b-0 lg:border-r border-steam-hover/50 flex-shrink-0 overflow-y-auto">
+      <div class="p-3 border-b border-steam-hover/40 flex items-center justify-between">
+        <span class="text-xs font-semibold uppercase tracking-wider text-steam-muted">資料庫實體 (Entities)</span>
+        <span id="total-records-badge" class="text-[11px] font-mono px-2 py-0.5 rounded bg-steam-darkest text-steam-blue">0 rows</span>
+      </div>
+
+      <!-- 手機版快速切換下拉選單 -->
+      <div class="p-3 lg:hidden">
+        <label class="block text-xs text-steam-muted mb-1">選擇資料表 (Select Table):</label>
+        <select id="mobile-table-select" onchange="selectTable(this.value)" class="w-full bg-steam-darkest border border-steam-hover rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-steam-blue">
+        </select>
+      </div>
+
+      <!-- 桌面版分組選單 -->
+      <nav id="sidebar-nav" class="hidden lg:block p-3 space-y-5">
+        <!-- 由 JS 動態渲染 4 大模組共 16 張表 -->
+      </nav>
+    </aside>
+
+    <!-- 中央資料表檢視區 (Main Table View) -->
+    <main class="flex-1 flex flex-col min-w-0 bg-steam-darkest/60 overflow-hidden">
+
+      <!-- 資料表標頭與 Schema 說明橫幅 -->
+      <div class="p-4 sm:p-5 bg-steam-dark/80 border-b border-steam-hover/50">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <h2 id="current-table-title" class="text-xl sm:text-2xl font-bold font-mono text-white tracking-tight">PLAYER</h2>
+              <span id="current-table-type" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-steam-blue/15 text-steam-blue border border-steam-blue/30">Strong Entity (強實體)</span>
+              <span id="current-table-count" class="px-2 py-0.5 rounded text-xs font-mono bg-steam-darkest text-steam-muted border border-white/10">0 筆紀錄</span>
+            </div>
+            <p id="current-table-desc" class="text-sm text-steam-muted mt-1">儲存 Steam 玩家基本帳號資訊。</p>
+          </div>
+
+          <!-- 搜尋與新增操作 -->
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div class="relative flex-1 sm:flex-initial">
+              <input type="text" id="table-search-input" oninput="renderTableBody()" placeholder="搜尋此表欄位內容..." class="w-full sm:w-56 pl-9 pr-3 py-2 rounded-lg bg-steam-darkest border border-steam-hover text-sm text-white placeholder-steam-muted focus:outline-none focus:border-steam-blue transition" />
+              <svg class="w-4 h-4 text-steam-muted absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </div>
+
+            <button type="button" onclick="pullFromGoogleSheet()" id="pull-sheet-btn" class="px-3 py-2 rounded-lg bg-steam-card hover:bg-steam-hover text-sky-300 border border-sky-400/30 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition cursor-pointer" title="從 Google Sheet 讀取此表最新資料">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>讀取 Sheet</span>
+            </button>
+
+            <button onclick="openInsertModal()" class="px-4 py-2 rounded-lg bg-gradient-to-r from-steam-green to-steam-greenBright hover:brightness-110 text-white text-sm font-semibold shadow-md flex items-center gap-1.5 transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span>新增紀錄 (INSERT)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ERD 關聯提示條 (Foreign Key & Cardinality Badges) -->
+        <div id="schema-relations-bar" class="mt-3 pt-3 border-t border-white/10 flex flex-wrap items-center gap-2 text-xs">
+          <!-- 由 JS 動態填充此表的 PK 與 FK 關聯說明 -->
+        </div>
+      </div>
+
+      <!-- 數據表格容器 (Responsive Data Grid) -->
+      <div class="flex-1 overflow-auto p-4 sm:p-5">
+        <div class="bg-steam-dark rounded-xl border border-steam-hover/60 shadow-xl overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead id="data-table-head" class="bg-steam-darkest/90 border-b border-steam-hover text-xs uppercase tracking-wider text-steam-muted">
+                <!-- 由 JS 動態生成帶有 PK / FK 徽章的欄位標題 -->
+              </thead>
+              <tbody id="data-table-body" class="divide-y divide-steam-hover/30 text-sm">
+                <!-- 由 JS 動態生成資料列 -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 底部操作提示 -->
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-steam-muted px-1">
+          <div class="flex items-center gap-4">
+            <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-sm bg-amber-400"></span> PK = 主鍵 (Primary Key)</span>
+            <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-sm bg-steam-blue"></span> FK = 外鍵 (點擊可追蹤關聯紀錄)</span>
+            <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-sm bg-purple-400"></span> PK,FK = 複合主鍵 / 1:1 延伸鍵</span>
+          </div>
+          <div>點擊任何一列可於右側檢視完整關聯樹 (Relational Inspector)</div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 右側關聯檢視抽屜 (Relational Inspector Panel) -->
+    <aside id="inspector-panel" class="w-full lg:w-96 bg-steam-dark border-t lg:border-t-0 lg:border-l border-steam-hover/60 flex flex-col flex-shrink-0">
+      <div class="p-4 bg-steam-darkest/80 border-b border-steam-hover/50 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-steam-blue animate-pulse"></span>
+          <h3 class="text-sm font-bold text-white">關聯即時檢視器 (Relational Inspector)</h3>
+        </div>
+        <span class="text-[11px] font-mono text-steam-muted">JOIN / FK Trace</span>
+      </div>
+
+      <div id="inspector-content" class="flex-1 overflow-y-auto p-4 space-y-4">
+        <div class="text-center py-12 px-4 border border-dashed border-steam-hover rounded-xl bg-steam-darkest/40">
+          <svg class="w-10 h-10 text-steam-muted mx-auto mb-3 opacity-60" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+          </svg>
+          <p class="text-sm font-medium text-steam-text">尚未選取資料列</p>
+          <p class="text-xs text-steam-muted mt-1 leading-relaxed">點擊表格中任何一筆紀錄（或點擊藍色的 Foreign Key 連結），系統會自動為你關聯出所有上層父表（Parent）與下層子表（Child）數據。</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: 新增紀錄表單 (Insert Record Modal with FK Dropdowns)         -->
+  <!-- ===================================================================== -->
+  <div id="insert-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-steam-dark border border-steam-blue/40 rounded-xl shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-steam-darkest border-b border-steam-hover flex items-center justify-between">
+        <div>
+          <h3 id="insert-modal-title" class="text-base font-bold text-white font-mono">INSERT INTO PLAYER</h3>
+          <p class="text-xs text-steam-muted mt-0.5">外鍵 (FK) 已自動限制為現有父表主鍵，確保參照完整性 (Referential Integrity)</p>
+        </div>
+        <button onclick="closeModal('insert-modal')" class="text-steam-muted hover:text-white p-1 rounded-lg cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="insert-form" onsubmit="handleInsertSubmit(event)" class="p-5 overflow-y-auto space-y-4">
+        <div id="insert-fields-container" class="space-y-3.5">
+          <!-- 由 JS 動態生成表單輸入框與 FK 下拉選單 -->
+        </div>
+
+        <div id="insert-error-box" class="hidden p-3 rounded-lg bg-rose-950/80 border border-rose-500/50 text-rose-200 text-xs"></div>
+
+        <div class="pt-3 border-t border-steam-hover/50 flex items-center justify-end gap-2.5">
+          <button type="button" onclick="closeModal('insert-modal')" class="px-4 py-2 rounded-lg bg-steam-darkest hover:bg-steam-hover text-steam-text text-sm font-medium transition cursor-pointer">取消</button>
+          <button type="submit" class="px-5 py-2 rounded-lg bg-steam-bright hover:bg-steam-blue text-steam-darkest font-bold text-sm shadow transition cursor-pointer">確認寫入 (Execute INSERT)</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: 互動式 ERD 關聯架構圖譜 (Interactive ERD Schema Map Modal)   -->
+  <!-- ===================================================================== -->
+  <div id="erd-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-6">
+    <div class="bg-steam-dark border border-steam-blue/40 rounded-xl shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-steam-darkest border-b border-steam-hover flex items-center justify-between">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-white">Steam ER Diagram 實體關聯總覽圖譜 (16 Entities)</h3>
+          <p class="text-xs text-steam-muted">點擊圖譜中任何一張資料表卡片，即可直接跳轉至該表檢視數據</p>
+        </div>
+        <button onclick="closeModal('erd-modal')" class="text-steam-muted hover:text-white p-1.5 rounded-lg bg-steam-card cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-6 bg-steam-darkest/50">
+        <!-- 關聯基數圖例 -->
+        <div class="flex flex-wrap items-center gap-4 p-3 rounded-lg bg-steam-dark border border-steam-hover text-xs">
+          <span class="font-bold text-white">ERD 關聯基數說明 (Cardinality):</span>
+          <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono">1 : 1 一對一延伸表</span>
+          <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 font-mono">1 : M 一對多關聯</span>
+          <span class="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 font-mono">M : N 多對多橋接表 (Junction Table)</span>
+        </div>
+
+        <!-- 16 張表網格卡片 -->
+        <div id="erd-grid-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <!-- 由 JS 動態生成所有 16 張表的 Schema 結構卡 -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: SQL DDL 語法匯出視窗 (SQL CREATE TABLE Export Modal)         -->
+  <!-- ===================================================================== -->
+  <div id="sql-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-steam-dark border border-emerald-500/40 rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-steam-darkest border-b border-steam-hover flex items-center justify-between">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-white font-mono">SQL DDL Schema (CREATE TABLE 語法)</h3>
+          <p class="text-xs text-steam-muted">包含完整 16 張表之 PRIMARY KEY、FOREIGN KEY 與 ON DELETE 關聯約束</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="copySqlToClipboard()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span id="copy-sql-btn-text">複製 SQL</span>
+          </button>
+          <button onclick="closeModal('sql-modal')" class="text-steam-muted hover:text-white p-1.5 rounded-lg bg-steam-card cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="p-4 overflow-y-auto bg-[#0d1117] font-mono text-xs text-emerald-300 leading-relaxed">
+        <pre id="sql-ddl-output" class="whitespace-pre-wrap"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3B: GOOGLE SHEETS WEB APP 連線與同步設定視窗                  -->
+  <!-- ===================================================================== -->
+  <div id="sheet-sync-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-steam-dark border border-sky-400/40 rounded-xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-steam-darkest border-b border-steam-hover flex items-center justify-between">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-white">Google Sheets 即時同步設定 (Apps Script Web App)</h3>
+          <p class="text-xs text-steam-muted mt-0.5">將網站嘅新增（INSERT）與刪除（DELETE）同步至 Google Sheet 對應工作表（第 3 行起按第 2 行欄名對位）</p>
+        </div>
+        <button onclick="closeModal('sheet-sync-modal')" class="text-steam-muted hover:text-white p-1.5 rounded-lg bg-steam-card cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-5 text-sm">
+        <!-- Web App URL 與自動同步開關 -->
+        <div class="p-4 rounded-xl bg-steam-darkest/80 border border-steam-hover space-y-3">
+          <label class="block text-xs font-mono font-semibold text-sky-300">
+            Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec)
+          </label>
+          <input type="url" id="sheet-webapp-url-input" placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+            class="w-full bg-steam-dark border border-steam-hover rounded-lg px-3 py-2 text-xs sm:text-sm font-mono text-white placeholder-steam-muted/60 focus:outline-none focus:border-sky-400" />
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+              <input type="checkbox" id="sheet-auto-sync-toggle" class="w-4 h-4 rounded accent-sky-400 cursor-pointer" />
+              <span class="text-xs sm:text-sm text-white font-medium">啟用自動同步（新增 / 刪除紀錄時自動寫入 Google Sheet）</span>
+            </label>
+
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="saveSheetSyncConfig()" class="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-steam-darkest font-bold text-xs sm:text-sm transition cursor-pointer">
+                儲存連線設定
+              </button>
+              <button type="button" onclick="closeModal('sheet-sync-modal'); pullFromGoogleSheet();" class="px-3.5 py-2 rounded-lg bg-steam-card hover:bg-steam-hover text-sky-300 border border-sky-400/30 font-medium text-xs sm:text-sm transition cursor-pointer">
+                立即讀取目前分頁
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 對應嘅 Google Apps Script (doPost) 程式碼 -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono font-bold text-emerald-300">Google Apps Script 接收端程式碼（部署為「網頁應用程式」＞ 存取權限「任何人」）</span>
+            <button type="button" onclick="copyAppsScriptCode()" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition cursor-pointer">
+              <span id="copy-apps-script-text">複製 Apps Script</span>
+            </button>
+          </div>
+          <pre id="apps-script-code-box" class="p-3.5 rounded-xl bg-[#0d1117] border border-white/10 font-mono text-[11px] text-emerald-200 overflow-x-auto leading-relaxed"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: 自訂訊息與確認對話框 (Custom Toast / Confirm Dialog)         -->
+  <!-- ===================================================================== -->
+  <div id="dialog-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-steam-dark border border-steam-hover rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="p-5">
+        <h4 id="dialog-title" class="text-base font-bold text-white mb-2">系統提示</h4>
+        <p id="dialog-message" class="text-sm text-steam-text leading-relaxed"></p>
+      </div>
+      <div id="dialog-actions" class="px-5 py-3 bg-steam-darkest border-t border-steam-hover/60 flex justify-end gap-2">
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知條 -->
+  <div id="toast-banner" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2.5 px-4 py-3 rounded-xl bg-steam-darkest border border-steam-blue text-white text-sm shadow-2xl">
+    <span class="w-2 h-2 rounded-full bg-steam-blue"></span>
+    <span id="toast-text">操作成功</span>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. STEAM ERD SCHEMA DEFINITION (完整定義 16 張資料表、欄位、PK/FK 與關聯)
+     * =========================================================================
+     */
+    const SCHEMA = {
+      PLAYER: {
+        module: '1. 玩家與社交系統 (Player & Social)',
+        type: 'Strong Entity (核心強實體)',
+        desc: '儲存 Steam 註冊玩家的基本個人檔案與帳號狀態。',
+        pk: ['PLA_ID'],
+        columns: [
+          { name: 'PLA_ID', key: 'PK', sqlType: 'VARCHAR(10)', placeholder: 'PLA_1005' },
+          { name: 'PLA_NAME', sqlType: 'VARCHAR(50)', placeholder: 'DragonSlayer_HK' },
+          { name: 'PLA_GENDER', sqlType: 'VARCHAR(10)', options: ['Male', 'Female', 'Other'] },
+          { name: 'PLA_STATUS', sqlType: 'VARCHAR(20)', options: ['Online', 'In-Game', 'Away', 'Offline'] },
+          { name: 'PLA_REGISTER_DATE', sqlType: 'DATE', inputType: 'date' },
+          { name: 'PLA_EMAIL', sqlType: 'VARCHAR(100)', placeholder: 'player@steam.com' },
+          { name: 'PLA_BIRTHDAY', sqlType: 'DATE', inputType: 'date' }
+        ],
+        relationsText: [
+          '1:1 擁有 PLAYER_SPEC (硬體配備)',
+          '1:M 擁有 PLAY_HISTORY (遊玩紀錄)、WISHLIST (願望清單)、COMMUNITY (社群貼文)',
+          'M:N 透過 FRIENDSHIP 互加好友'
+        ]
+      },
+      PLAYER_SPEC: {
+        module: '1. 玩家與社交系統 (Player & Social)',
+        type: '1:1 Extension Entity (一對一延伸表)',
+        desc: '記錄玩家上傳至 Steam 硬體調查的電腦配備規格，與 PLAYER 為 1:1 關係。',
+        pk: ['PLA_ID'],
+        columns: [
+          { name: 'PLA_ID', key: 'PK,FK', fk: { table: 'PLAYER', col: 'PLA_ID', labelCol: 'PLA_NAME' }, sqlType: 'VARCHAR(10)' },
+          { name: 'PLA_SPE_OS', sqlType: 'VARCHAR(50)', placeholder: 'Windows 11 Pro 64-bit' },
+          { name: 'PLA_SPE_CPU', sqlType: 'VARCHAR(50)', placeholder: 'Intel Core i7-13700K' },
+          { name: 'PLA_SPE_RAM', sqlType: 'VARCHAR(20)', placeholder: '32 GB DDR5' },
+          { name: 'PLA_SPE_GPU', sqlType: 'VARCHAR(50)', placeholder: 'NVIDIA RTX 4070 Ti' },
+          { name: 'PLA_SPE_NETWORK', sqlType: 'VARCHAR(30)', placeholder: '1000 Mbps Fiber' },
+          { name: 'PLA_SPE_STORAGE', sqlType: 'VARCHAR(30)', placeholder: '2 TB NVMe SSD' },
+          { name: 'PLA_SPE_SOUND_CARD', sqlType: 'VARCHAR(40)', placeholder: 'Realtek ALC1220' }
+        ],
+        relationsText: [
+          'PK & FK: PLA_ID → PLAYER.PLA_ID (1:1 唯一對應)'
+        ]
+      },
+      FRIENDSHIP: {
+        module: '1. 玩家與社交系統 (Player & Social)',
+        type: 'M:N Self-Referencing Junction (自我關聯橋接表)',
+        desc: '處理玩家與玩家之間的好友關係（複合主鍵 PLA_ID + FRI_PLAYER_ID）。',
+        pk: ['PLA_ID', 'FRI_PLAYER_ID'],
+        columns: [
+          { name: 'PLA_ID', key: 'PK,FK', fk: { table: 'PLAYER', col: 'PLA_ID', labelCol: 'PLA_NAME' }, sqlType: 'VARCHAR(10)' },
+          { name: 'FRI_PLAYER_ID', key: 'PK,FK', fk: { table: 'PLAYER', col: 'PLA_ID', labelCol: 'PLA_NAME' }, sqlType: 'VARCHAR(10)' }
+        ],
+        relationsText: [
+          'Composite PK: (PLA_ID, FRI_PLAYER_ID)',
+          'FK1: PLA_ID → PLAYER.PLA_ID',
+          'FK2: FRI_PLAYER_ID → PLAYER.PLA_ID'
+        ]
+      },
+      DEVELOPER: {
+        module: '2. 遊戲與開發商 (Game & Developer)',
+        type: 'Strong Entity (核心強實體)',
+        desc: '記錄遊戲開發商或發行工作室的基本資料與熱度指數。',
+        pk: ['DEV_ID'],
+        columns: [
+          { name: 'DEV_ID', key: 'PK', sqlType: 'VARCHAR(10)', placeholder: 'DEV_005' },
+          { name: 'DEV_NAME', sqlType: 'VARCHAR(80)', placeholder: 'FromSoftware Inc.' },
+          { name: 'DEV_REG_COUNTRY', sqlType: 'VARCHAR(40)', placeholder: 'Japan' },
+          { name: 'DEV_FOUNDED_YEAR', sqlType: 'INT', inputType: 'number', placeholder: '1986' },
+          { name: 'DEV_POPULARITY', sqlType: 'VARCHAR(20)', options: ['Very High', 'High', 'Medium', 'Indie'] }
+        ],
+        relationsText: [
+          '1:M 開發多款 GAME (DEVELOPER.DEV_ID → GAME.DEV_ID)'
+        ]
+      },
+      GAME: {
+        module: '2. 遊戲與開發商 (Game & Developer)',
+        type: 'Central Core Entity (核心樞紐實體)',
+        desc: 'Steam 平台核心遊戲資料表，連接開發商、規格需求、評分、DLC、獎項、分類與玩家活動。',
+        pk: ['GAME_ID'],
+        columns: [
+          { name: 'GAME_ID', key: 'PK', sqlType: 'VARCHAR(10)', placeholder: 'GAME_05' },
+          { name: 'DEV_ID', key: 'FK', fk: { table: 'DEVELOPER', col: 'DEV_ID', labelCol: 'DEV_NAME' }, sqlType: 'VARCHAR(10)' },
+          { name: 'GAME_NAME', sqlType: 'VARCHAR(100)', placeholder: 'Black Myth: Wukong' },
+          { name: 'GAME_RELEASE_DATE', sqlType: 'DATE', inputType: 'date' },
+          { name: 'GAME_AGE_RATING', sqlType: 'VARCHAR(15)', options: ['PEGI 3', 'PEGI 12', 'PEGI 16', 'PEGI 18', 'ESRB M'] },
+          { name: 'GAME_PRICE', sqlType: 'DECIMAL(8,2)', placeholder: '298.00' },
+          { name: 'GAME_MODE', sqlType: 'VARCHAR(40)', options: ['Single-player', 'Multi-player', 'Single / Co-op', 'Competitive PvP'] },
+          { name: 'GAME_HAS_DLC', sqlType: 'BOOLEAN', options: ['Yes', 'No'] }
+        ],
+        relationsText: [
+          'FK: DEV_ID → DEVELOPER.DEV_ID (M:1)',
+          '1:1 延伸: SYSTEM_REQUIREMENT, RATING, RECOMMENDATION',
+          '1:M 擁有: DLC, AWARD, PLAY_HISTORY, WISHLIST, COMMUNITY'
+        ]
+      },
+      CATEGORY: {
+        module: '2. 遊戲與開發商 (Game & Developer)',
+        type: 'Strong Entity (分類標籤表)',
+        desc: '定義 Steam 商店的遊戲類型標籤（例如 RPG、FPS、Open World）。',
+        pk: ['CAT_ID'],
+        columns: [
+          { name: 'CAT_ID', key: 'PK', sqlType: 'VARCHAR(10)', placeholder: 'CAT_05' },
+          { name: 'CAT_NAME', sqlType: 'VARCHAR(40)', placeholder: 'Action RPG' },
+          { name: 'CAT_DESCRIBE', sqlType: 'VARCHAR(150)', placeholder: '強調即時戰鬥與角色養成之動作角色扮演遊戲' }
+        ],
+        relationsText: [
+          'M:N 透過 GAME_CATEGORY 與 GAME 關聯'
+        ]
+      },
+      GAME_CATEGORY: {
+        module: '2. 遊戲與開發商 (Game & Developer)',
+        type: 'M:N Junction Entity (多對多橋接表)',
+        desc: '解決一款遊戲可屬於多個分類、一個分類包含多款遊戲的 M:N 關聯。',
+        pk: ['CAT_ID', 'GAME_ID'],
+        columns: [
+          { name: 'CAT_ID', key: 'PK,FK', fk: { table: 'CATEGORY', col: 'CAT_ID', labelCol: 'CAT_NAME' }, sqlType: 'VARCHAR(10)' },
+          { name: 'GAME_ID', key: 'PK,FK', fk: { table: 'GAME', col: 'GAME_ID', labelCol: 'GAME_NAME' }, sqlType: 'VARCHAR(10)' }
+        ],
+        relationsText: [
+          'Composite PK: (CAT_ID, GAME_ID)',
+          'FK1: CAT_ID → CATEGORY.CAT_ID',
+          'FK2: GAME_ID → GAME.GAME_ID'
+        ]
+      },
+      DLC: {
+        module: '2. 遊戲與開發商 (Game & Developer)',
+        type: '1:M Child Entity (子實體)',
+        desc: '儲存遊戲的可下載擴充內容（DLC）清單與總價格。',
+        pk: ['DLC_ID'],
+        columns: [
+          { name: 'DLC_ID', key: 'PK', sqlType: 'VARCHAR(10)', placeholder: 'DLC_04' },
+          { name: 'GAME_ID', key: 'FK', fk: { table: 'GAME', col: 'GAME_ID', labelCol: 'GAME_NAME' }, sqlType: 'VARCHAR(10)' },
+          { name: 'DLC_LIST', sqlType: 'VARCHAR(150)', placeholder: 'Shadow of the Erdtree Expansion' },
+          { name: 'DLC_TOTAL_PRICE', sqlType: 'DECIMAL(8,2)', placeholder: '249.00' }
+        ],
+        relationsText: [
+          'FK: GAME_ID → GAME.GAME_ID (0..M 關聯)'
+        ]
+      },
+      AWARD: {
+        module: '2. 遊戲與開發商 (Game & Developer)',
+        type: '1:M Child Entity (子實體)',
+        desc: '記錄遊戲所獲得的 Steam 大獎或 TGA 年度獎項紀錄。',
+        pk: ['AWA_ID'],
+        columns: [
+          { name: 'AWA_ID', key: 'PK', sqlType: 'VARCHAR(10)', placeholder: 'AWA_04' },
+          { name: 'GAME_ID', key: 'FK', fk: { table: 'GAME', col: 'GAME_ID', labelCol: 'GAME_NAME' }, sqlType: 'VARCHAR(10)' },
+          { name: 'AWA_LIST', sqlType: 'VARCHAR(150)', placeholder: 'TGA 2022 Game of the Year' }
+        ],
+        relationsText: [
+          'FK: GAME_ID → GAME.GAME_ID (0..M 關聯)'
+        ]
+      },
+      SYSTEM_REQUIREMENT: {
+        module: '3. 規格、評分與推薦 (Specs & Ratings)',
+        type: '1:1 Extension Entity (一對一延伸表)',
+        desc: '儲存每款遊戲的最低與建議系統硬體需求，以 GAME_ID 作為 PK 與 FK。',
+        pk: ['GAME_ID'],
+        columns: [
+          { name: 'GAME_ID', key: 'PK,FK', fk: { table: 'GAME', col: 'GAME_ID', labelCol: 'GAME_NAME' }, sqlType: 'VARCHAR(10)' },
+          { name: 'SYS_REQ_REC_SPEC', sqlType: 'VARCHAR(60)', placeholder: 'High 1440p 60FPS' },
+          { name: 'SYS_REQ_MIN_SPEC', sqlType: 'VARCHAR(60)', placeholder: 'Low 1080p 30FPS' },
+          { name: 'SYS_REQ_OS', sqlType: 'VARCHAR(40)', placeholder: 'Windows 10/11 64-bit' },
+          { name: 'SYS_REQ_CPU', sqlType: 'VARCHAR(50)', placeholder: 'Intel Core i7-12700' },
+          { name: 'SYS_REQ_RAM', sqlType: 'VARCHAR(20)', placeholder: '16 GB RAM' },
+          { name: 'SYS_REQ_GPU', sqlType: 'VARCHAR(50)', placeholder: 'RTX 3060 / RX 6700 XT' },
+          { name: 'SYS_REQ_NETWORK', sqlType: 'VARCHAR(30)', placeholder: 'Broadband Internet' },
+          { name: 'SYS_REQ_STORAGE', sqlType: 'VARCHAR(25)', placeholder: '70 GB SSD' },
+          { name: 'SYS_REQ_SOUND_CARD', sqlType: 'VARCHAR(35)', placeholder: 'DirectX Compatible' }
+        ],
+        relationsText: [
+          'PK & FK: GAME_ID → GAME.GAME_ID (1:1 唯一對應)'
+        ]
+      },
+      RATING: {
+        module: '3. 規格、評分與推薦 (Specs & Ratings)',
+        type: '1:1 Extension Entity (一對一延伸表)',
+        desc: '儲存 Metacritic 媒體評分與 Steam 玩家近期／總體評價摘要。',
+        pk: ['GAME_ID'],
+        columns: [
+          { name: 'GAME_ID', key: 'PK,FK', fk: { table: 'GAME', col: 'GAME_ID', labelCol: 'GAME_NAME' }, sqlType: 'VARCHAR(10)' },
+          { name: 'RAT_METACRITIC_SCORE', sqlType: 'INT', inputType: 'number', placeholder: '96' },
+          { name: 'RAT_ALL_REVIEWS', sqlType: 'VARCHAR(40)', options: ['Overwhelmingly Positive', 'Very Positive', 'Mostly Positive', 'Mixed'] },
+          { name: 'RAT_RECENT_REVIEWS', sqlType: 'VARCHAR(40)', options: ['Overwhelmingly Positive', 'Very Positive', 'Mostly Positive', 'Mixed'] },
+          { name: 'RAT_OVE_DLC_REVIEWS', sqlType: 'VARCHAR(40)', options: ['Very Positive', 'Mostly Positive', 'Mixed', 'N/A'] }
+        ],
+        relationsText: [
+          'PK & FK: GAME_ID → GAME.GAME_ID (1:1 唯一對應)'
+        ]
+      },
+      RECOMMENDATION: {
+        module: '3. 規格、評分與推薦 (Specs & Ratings)',
+        type: '1:1 Extension Entity (一對一延伸表)',
+        desc: 'Steam 演算法針對每款遊戲計算出的推薦指數（REC_SCORE）。',
+        pk: ['GAME_ID'],
+        columns: [
+          { name: 'GAME_ID', key: 'PK,FK', fk: { table: 'GAME', col: 'GAME_ID', labelCol: 'GAME_NAME' }, sqlType: 'VARCHAR(10)' },
+          { name: 'REC_SCORE', sqlType: 'DECIMAL(5,2)', placeholder: '98.5' }
+        ],
+        relationsText: [
+          'PK & FK: GAME_ID → GAME.GAME_ID (1:1 唯一對應)'
+        ]
+      },
+      PLAY_HISTORY: {
+        module: '4. 遊玩紀錄與社群 (Activity & Community)',
+        type: 'Associative Entity (關聯實體 / 帶獨立主鍵)',
+        desc: '記錄玩家遊玩特定遊戲的總時數與最後遊玩日期（連接 PLAYER 與 GAME）。',
+        pk: ['PLA_HIS_ID'],
+        columns: [
+          { name: 'PLA_HIS_ID', key: 'PK', sqlType: 'VARCHAR(10)', placeholder: 'HIS_006' },
+          { name: 'PLA_ID', key: 'FK', fk: { table: 'PLAYER', col: 'PLA_ID', labelCol: 'PLA_NAME' }, sqlType: 'VARCHAR(10)' },
+          { name: 'GAME_ID', key: 'FK', fk: { table: 'GAME', col: 'GAME_ID', labelCol: 'GAME_NAME' }, sqlType: 'VARCHAR(10)' },
+          { name: 'PLA_HIS_HOURS', sqlType: 'DECIMAL(8,1)', placeholder: '124.5' },
+          { name: 'PLA_HIS_LAST_PLA_DATE', sqlType: 'DATE', inputType: 'date' }
+        ],
+        relationsText: [
+          'FK1: PLA_ID → PLAYER.PLA_ID',
+          'FK2: GAME_ID → GAME.GAME_ID'
+        ]
+      },
+      WISHLIST: {
+        module: '4. 遊玩紀錄與社群 (Activity & Community)',
+        type: 'Associative Entity (關聯實體 / 帶獨立主鍵)',
+        desc: '儲存玩家加入願望清單的遊戲、優先順序、期望特價價格與備註。',
+        pk: ['WIS_ID'],
+        columns: [
+          { name: 'WIS_ID', key: 'PK', sqlType: 'VARCHAR(10)', placeholder: 'WIS_005' },
+          { name: 'PLA_ID', key: 'FK', fk: { table: 'PLAYER', col: 'PLA_ID', labelCol: 'PLA_NAME' }, sqlType: 'VARCHAR(10)' },
+          { name: 'GAME_ID', key: 'FK', fk: { table: 'GAME', col: 'GAME_ID', labelCol: 'GAME_NAME' }, sqlType: 'VARCHAR(10)' },
+          { name: 'WIS_PRIORITY', sqlType: 'INT', inputType: 'number', placeholder: '1' },
+          { name: 'WIS_DESIRED_PRICE', sqlType: 'DECIMAL(8,2)', placeholder: '199.00' },
+          { name: 'WIS_NOTE', sqlType: 'VARCHAR(100)', placeholder: '等 Summer Sale 5折入手' }
+        ],
+        relationsText: [
+          'FK1: PLA_ID → PLAYER.PLA_ID',
+          'FK2: GAME_ID → GAME.GAME_ID'
+        ]
+      },
+      COMMUNITY: {
+        module: '4. 遊玩紀錄與社群 (Activity & Community)',
+        type: 'Associative Parent Entity (社群貼文主表)',
+        desc: '玩家在特定遊戲社群中心發布的攻略、討論或創意工坊貼文。',
+        pk: ['COM_POST_ID'],
+        columns: [
+          { name: 'COM_POST_ID', key: 'PK', sqlType: 'VARCHAR(10)', placeholder: 'POST_04' },
+          { name: 'PLA_ID', key: 'FK', fk: { table: 'PLAYER', col: 'PLA_ID', labelCol: 'PLA_NAME' }, sqlType: 'VARCHAR(10)' },
+          { name: 'GAME_ID', key: 'FK', fk: { table: 'GAME', col: 'GAME_ID', labelCol: 'GAME_NAME' }, sqlType: 'VARCHAR(10)' },
+          { name: 'COM_CONTENT_TYPE', sqlType: 'VARCHAR(30)', options: ['Guide', 'Workshop Mod', 'Discussion', 'Artwork'] },
+          { name: 'COM_TITLE', sqlType: 'VARCHAR(100)', placeholder: '全成就白金路線攻略' },
+          { name: 'COM_CONTENT', sqlType: 'VARCHAR(200)', placeholder: '詳細整理各章節隱藏 Boss 觸發條件...' },
+          { name: 'COM_HEAT', sqlType: 'INT', inputType: 'number', placeholder: '850' },
+          { name: 'COM_POST_DATE', sqlType: 'DATE', inputType: 'date' }
+        ],
+        relationsText: [
+          'FK1: PLA_ID → PLAYER.PLA_ID (發文者)',
+          'FK2: GAME_ID → GAME.GAME_ID (所屬遊戲社群)',
+          '1:M 夾帶附件: COMMUNITY_RESOURCE'
+        ]
+      },
+      COMMUNITY_RESOURCE: {
+        module: '4. 遊玩紀錄與社群 (Activity & Community)',
+        type: '1:M Child Entity (社群貼文附件表)',
+        desc: '儲存社群貼文所夾帶的模組檔案、攻略 PDF 或截圖資源與下載次數。',
+        pk: ['COM_RES_ID'],
+        columns: [
+          { name: 'COM_RES_ID', key: 'PK', sqlType: 'VARCHAR(10)', placeholder: 'RES_04' },
+          { name: 'COM_POST_ID', key: 'FK', fk: { table: 'COMMUNITY', col: 'COM_POST_ID', labelCol: 'COM_TITLE' }, sqlType: 'VARCHAR(10)' },
+          { name: 'COM_RES_FILE_NAME', sqlType: 'VARCHAR(80)', placeholder: 'HD_Texture_Pack_v2.zip' },
+          { name: 'COM_RES_FILE_TYPE', sqlType: 'VARCHAR(20)', options: ['ZIP', 'PAK', 'PDF', 'PNG', 'MOD'] },
+          { name: 'COM_RES_FILE_SIZE', sqlType: 'VARCHAR(20)', placeholder: '420 MB' },
+          { name: 'COM_RES_FILE_URL', sqlType: 'VARCHAR(120)', placeholder: 'https://cdn.steamworkshop.net/res04' },
+          { name: 'COM_RES_DOW_COUNT', sqlType: 'INT', inputType: 'number', placeholder: '3420' },
+          { name: 'COM_RES_UPL_DATE', sqlType: 'DATE', inputType: 'date' }
+        ],
+        relationsText: [
+          'FK: COM_POST_ID → COMMUNITY.COM_POST_ID (1:M 附屬資源)'
+        ]
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 2. INITIAL REALISTIC STEAM SAMPLE DATASET (初始擬真示範數據)
+     * =========================================================================
+     */
+    const INITIAL_DATA = {
+      PLAYER: [
+        { PLA_ID: 'PLA_1001', PLA_NAME: 'KowloonGamer', PLA_GENDER: 'Male', PLA_STATUS: 'In-Game', PLA_REGISTER_DATE: '2016-05-14', PLA_EMAIL: 'kowloon.gamer@example.com', PLA_BIRTHDAY: '1999-08-21' },
+        { PLA_ID: 'PLA_1002', PLA_NAME: 'CyberNeko_HK', PLA_GENDER: 'Female', PLA_STATUS: 'Online', PLA_REGISTER_DATE: '2018-11-03', PLA_EMAIL: 'cyberneko@example.com', PLA_BIRTHDAY: '2001-03-12' },
+        { PLA_ID: 'PLA_1003', PLA_NAME: 'TarnishedOne', PLA_GENDER: 'Male', PLA_STATUS: 'Away', PLA_REGISTER_DATE: '2015-02-28', PLA_EMAIL: 'tarnished@example.com', PLA_BIRTHDAY: '1997-12-05' },
+        { PLA_ID: 'PLA_1004', PLA_NAME: 'Valkyrie_Ling', PLA_GENDER: 'Female', PLA_STATUS: 'Offline', PLA_REGISTER_DATE: '2020-07-19', PLA_EMAIL: 'valkyrie.ling@example.com', PLA_BIRTHDAY: '2002-10-30' }
+      ],
+      PLAYER_SPEC: [
+        { PLA_ID: 'PLA_1001', PLA_SPE_OS: 'Windows 11 Pro 64-bit', PLA_SPE_CPU: 'Intel Core i7-13700K', PLA_SPE_RAM: '32 GB DDR5', PLA_SPE_GPU: 'NVIDIA RTX 4070 Ti', PLA_SPE_NETWORK: '1000 Mbps Fiber', PLA_SPE_STORAGE: '2 TB NVMe SSD', PLA_SPE_SOUND_CARD: 'Realtek ALC1220' },
+        { PLA_ID: 'PLA_1002', PLA_SPE_OS: 'Windows 11 Home 64-bit', PLA_SPE_CPU: 'AMD Ryzen 7 7800X3D', PLA_SPE_RAM: '32 GB DDR5', PLA_SPE_GPU: 'NVIDIA RTX 4080', PLA_SPE_NETWORK: '2500 Mbps Fiber', PLA_SPE_STORAGE: '4 TB NVMe SSD', PLA_SPE_SOUND_CARD: 'Sound BlasterX AE-5' },
+        { PLA_ID: 'PLA_1003', PLA_SPE_OS: 'Windows 10 Pro 64-bit', PLA_SPE_CPU: 'Intel Core i5-12400F', PLA_SPE_RAM: '16 GB DDR4', PLA_SPE_GPU: 'NVIDIA RTX 3060 Ti', PLA_SPE_NETWORK: '500 Mbps Broadband', PLA_SPE_STORAGE: '1 TB SSD', PLA_SPE_SOUND_CARD: 'Onboard HD Audio' }
+      ],
+      FRIENDSHIP: [
+        { PLA_ID: 'PLA_1001', FRI_PLAYER_ID: 'PLA_1002' },
+        { PLA_ID: 'PLA_1001', FRI_PLAYER_ID: 'PLA_1003' },
+        { PLA_ID: 'PLA_1002', FRI_PLAYER_ID: 'PLA_1004' }
+      ],
+      DEVELOPER: [
+        { DEV_ID: 'DEV_001', DEV_NAME: 'CD PROJEKT RED', DEV_REG_COUNTRY: 'Poland', DEV_FOUNDED_YEAR: 2002, DEV_POPULARITY: 'Very High' },
+        { DEV_ID: 'DEV_002', DEV_NAME: 'FromSoftware Inc.', DEV_REG_COUNTRY: 'Japan', DEV_FOUNDED_YEAR: 1986, DEV_POPULARITY: 'Very High' },
+        { DEV_ID: 'DEV_003', DEV_NAME: 'Valve Corporation', DEV_REG_COUNTRY: 'United States', DEV_FOUNDED_YEAR: 1996, DEV_POPULARITY: 'Very High' },
+        { DEV_ID: 'DEV_004', DEV_NAME: 'Larian Studios', DEV_REG_COUNTRY: 'Belgium', DEV_FOUNDED_YEAR: 1996, DEV_POPULARITY: 'High' }
+      ],
+      GAME: [
+        { GAME_ID: 'GAME_01', DEV_ID: 'DEV_001', GAME_NAME: 'Cyberpunk 2077', GAME_RELEASE_DATE: '2020-12-10', GAME_AGE_RATING: 'PEGI 18', GAME_PRICE: '399.00', GAME_MODE: 'Single-player', GAME_HAS_DLC: 'Yes' },
+        { GAME_ID: 'GAME_02', DEV_ID: 'DEV_002', GAME_NAME: 'ELDEN RING', GAME_RELEASE_DATE: '2022-02-25', GAME_AGE_RATING: 'PEGI 16', GAME_PRICE: '399.00', GAME_MODE: 'Single / Co-op', GAME_HAS_DLC: 'Yes' },
+        { GAME_ID: 'GAME_03', DEV_ID: 'DEV_003', GAME_NAME: 'Counter-Strike 2', GAME_RELEASE_DATE: '2023-09-27', GAME_AGE_RATING: 'PEGI 18', GAME_PRICE: '0.00', GAME_MODE: 'Competitive PvP', GAME_HAS_DLC: 'No' },
+        { GAME_ID: 'GAME_04', DEV_ID: 'DEV_004', GAME_NAME: "Baldur's Gate 3", GAME_RELEASE_DATE: '2023-08-03', GAME_AGE_RATING: 'PEGI 18', GAME_PRICE: '468.00', GAME_MODE: 'Single / Co-op', GAME_HAS_DLC: 'No' }
+      ],
+      CATEGORY: [
+        { CAT_ID: 'CAT_01', CAT_NAME: 'Open World', CAT_DESCRIBE: '高自由度開放世界探索與非線性任務設計' },
+        { CAT_ID: 'CAT_02', CAT_NAME: 'Action RPG', CAT_DESCRIBE: '結合即時動作戰鬥與角色數值成長系統' },
+        { CAT_ID: 'CAT_03', CAT_NAME: 'Tactical FPS', CAT_DESCRIBE: '強調團隊戰術配合與精準射擊的第一人稱射擊遊戲' },
+        { CAT_ID: 'CAT_04', CAT_NAME: 'CRPG', CAT_DESCRIBE: '基於桌面龍與地下城規則的深度策略角色扮演遊戲' }
+      ],
+      GAME_CATEGORY: [
+        { CAT_ID: 'CAT_01', GAME_ID: 'GAME_01' },
+        { CAT_ID: 'CAT_02', GAME_ID: 'GAME_01' },
+        { CAT_ID: 'CAT_01', GAME_ID: 'GAME_02' },
+        { CAT_ID: 'CAT_02', GAME_ID: 'GAME_02' },
+        { CAT_ID: 'CAT_03', GAME_ID: 'GAME_03' },
+        { CAT_ID: 'CAT_04', GAME_ID: 'GAME_04' }
+      ],
+      DLC: [
+        { DLC_ID: 'DLC_01', GAME_ID: 'GAME_01', DLC_LIST: 'Cyberpunk 2077: Phantom Liberty (自由幻局)', DLC_TOTAL_PRICE: '199.00' },
+        { DLC_ID: 'DLC_02', GAME_ID: 'GAME_02', DLC_LIST: 'ELDEN RING Shadow of the Erdtree (黃金樹幽影)', DLC_TOTAL_PRICE: '249.00' }
+      ],
+      AWARD: [
+        { AWA_ID: 'AWA_01', GAME_ID: 'GAME_01', AWA_LIST: 'Steam Awards 2022 - Labor of Love (愛的付出獎)' },
+        { AWA_ID: 'AWA_02', GAME_ID: 'GAME_02', AWA_LIST: 'The Game Awards 2022 - Game of the Year (年度最佳遊戲)' },
+        { AWA_ID: 'AWA_03', GAME_ID: 'GAME_04', AWA_LIST: 'The Game Awards 2023 - Game of the Year (年度最佳遊戲)' }
+      ],
+      SYSTEM_REQUIREMENT: [
+        { GAME_ID: 'GAME_01', SYS_REQ_REC_SPEC: 'Ray Tracing Ultra 1440p', SYS_REQ_MIN_SPEC: '1080p Low 30FPS', SYS_REQ_OS: 'Windows 10/11 64-bit', SYS_REQ_CPU: 'Core i7-12700 / Ryzen 7 7800X3D', SYS_REQ_RAM: '16 GB RAM', SYS_REQ_GPU: 'GeForce RTX 2060 SUPER', SYS_REQ_NETWORK: 'Broadband Internet', SYS_REQ_STORAGE: '70 GB SSD', SYS_REQ_SOUND_CARD: 'DirectX Compatible' },
+        { GAME_ID: 'GAME_02', SYS_REQ_REC_SPEC: '1080p High 60FPS', SYS_REQ_MIN_SPEC: '1080p Low 30FPS', SYS_REQ_OS: 'Windows 10/11 64-bit', SYS_REQ_CPU: 'Core i7-8700K / Ryzen 5 3600X', SYS_REQ_RAM: '16 GB RAM', SYS_REQ_GPU: 'GeForce GTX 1070 8GB', SYS_REQ_NETWORK: 'Broadband Internet', SYS_REQ_STORAGE: '60 GB SSD', SYS_REQ_SOUND_CARD: 'Windows Compatible Audio' },
+        { GAME_ID: 'GAME_03', SYS_REQ_REC_SPEC: '1080p Competitive 240FPS', SYS_REQ_MIN_SPEC: '720p 60FPS', SYS_REQ_OS: 'Windows 10 64-bit', SYS_REQ_CPU: '4-thread Intel Core i5 750+', SYS_REQ_RAM: '8 GB RAM', SYS_REQ_GPU: '1GB+ DirectX 11 GPU', SYS_REQ_NETWORK: 'Low-Latency Broadband', SYS_REQ_STORAGE: '85 GB SSD', SYS_REQ_SOUND_CARD: 'DirectX Compatible' },
+        { GAME_ID: 'GAME_04', SYS_REQ_REC_SPEC: '1440p Ultra 60FPS', SYS_REQ_MIN_SPEC: '1080p Medium 30FPS', SYS_REQ_OS: 'Windows 10 64-bit', SYS_REQ_CPU: 'Intel i7 8700K / Ryzen 5 3600', SYS_REQ_RAM: '16 GB RAM', SYS_REQ_GPU: 'Nvidia 2060 Super / RX 5700 XT', SYS_REQ_NETWORK: 'Broadband Internet', SYS_REQ_STORAGE: '150 GB SSD', SYS_REQ_SOUND_CARD: 'DirectX 11 Compatible' }
+      ],
+      RATING: [
+        { GAME_ID: 'GAME_01', RAT_METACRITIC_SCORE: 86, RAT_ALL_REVIEWS: 'Very Positive', RAT_RECENT_REVIEWS: 'Very Positive', RAT_OVE_DLC_REVIEWS: 'Very Positive' },
+        { GAME_ID: 'GAME_02', RAT_METACRITIC_SCORE: 96, RAT_ALL_REVIEWS: 'Very Positive', RAT_RECENT_REVIEWS: 'Very Positive', RAT_OVE_DLC_REVIEWS: 'Mostly Positive' },
+        { GAME_ID: 'GAME_03', RAT_METACRITIC_SCORE: 83, RAT_ALL_REVIEWS: 'Very Positive', RAT_RECENT_REVIEWS: 'Very Positive', RAT_OVE_DLC_REVIEWS: 'N/A' },
+        { GAME_ID: 'GAME_04', RAT_METACRITIC_SCORE: 96, RAT_ALL_REVIEWS: 'Overwhelmingly Positive', RAT_RECENT_REVIEWS: 'Overwhelmingly Positive', RAT_OVE_DLC_REVIEWS: 'N/A' }
+      ],
+      RECOMMENDATION: [
+        { GAME_ID: 'GAME_01', REC_SCORE: '91.4' },
+        { GAME_ID: 'GAME_02', REC_SCORE: '96.8' },
+        { GAME_ID: 'GAME_03', REC_SCORE: '89.2' },
+        { GAME_ID: 'GAME_04', REC_SCORE: '98.7' }
+      ],
+      PLAY_HISTORY: [
+        { PLA_HIS_ID: 'HIS_001', PLA_ID: 'PLA_1001', GAME_ID: 'GAME_01', PLA_HIS_HOURS: '142.5', PLA_HIS_LAST_PLA_DATE: '2026-11-28' },
+        { PLA_HIS_ID: 'HIS_002', PLA_ID: 'PLA_1001', GAME_ID: 'GAME_03', PLA_HIS_HOURS: '680.0', PLA_HIS_LAST_PLA_DATE: '2026-12-01' },
+        { PLA_HIS_ID: 'HIS_003', PLA_ID: 'PLA_1002', GAME_ID: 'GAME_04', PLA_HIS_HOURS: '215.8', PLA_HIS_LAST_PLA_DATE: '2026-11-30' },
+        { PLA_HIS_ID: 'HIS_004', PLA_ID: 'PLA_1003', GAME_ID: 'GAME_02', PLA_HIS_HOURS: '310.2', PLA_HIS_LAST_PLA_DATE: '2026-11-25' }
+      ],
+      WISHLIST: [
+        { WIS_ID: 'WIS_001', PLA_ID: 'PLA_1001', GAME_ID: 'GAME_04', WIS_PRIORITY: 1, WIS_DESIRED_PRICE: '320.00', WIS_NOTE: '等冬季特賣同朋友一齊 Co-op' },
+        { WIS_ID: 'WIS_002', PLA_ID: 'PLA_1002', GAME_ID: 'GAME_02', WIS_PRIORITY: 2, WIS_DESIRED_PRICE: '250.00', WIS_NOTE: '想買連埋黃金樹幽影同捆包' },
+        { WIS_ID: 'WIS_003', PLA_ID: 'PLA_1004', GAME_ID: 'GAME_01', WIS_PRIORITY: 1, WIS_DESIRED_PRICE: '199.00', WIS_NOTE: '升級新顯卡之後必玩' }
+      ],
+      COMMUNITY: [
+        { COM_POST_ID: 'POST_01', PLA_ID: 'PLA_1001', GAME_ID: 'GAME_01', COM_CONTENT_TYPE: 'Workshop Mod', COM_TITLE: '夜之城光追畫質增強與 HUD 優化模組', COM_CONTENT: '整合高解析度材質與極簡戰鬥介面，提升幀率表現。', COM_HEAT: 1280, COM_POST_DATE: '2026-10-15' },
+        { COM_POST_ID: 'POST_02', PLA_ID: 'PLA_1003', GAME_ID: 'GAME_02', COM_CONTENT_TYPE: 'Guide', COM_TITLE: '黃金樹幽影全幽影樹碎片收集地圖路線', COM_CONTENT: '按區域標註全部 50 個幽影樹碎片位置與 Boss 弱點分析。', COM_HEAT: 3450, COM_POST_DATE: '2026-11-02' },
+        { COM_POST_ID: 'POST_03', PLA_ID: 'PLA_1002', GAME_ID: 'GAME_04', COM_CONTENT_TYPE: 'Guide', COM_TITLE: '榮譽模式 (Honour Mode) 聖武士配點攻略', COM_CONTENT: '詳細拆解 1-12 級兼職順序與必備傳奇裝備獲取方式。', COM_HEAT: 2190, COM_POST_DATE: '2026-11-18' }
+      ],
+      COMMUNITY_RESOURCE: [
+        { COM_RES_ID: 'RES_01', COM_POST_ID: 'POST_01', COM_RES_FILE_NAME: 'NightCity_RTX_ReShade_v3.zip', COM_RES_FILE_TYPE: 'ZIP', COM_RES_FILE_SIZE: '185 MB', COM_RES_FILE_URL: 'https://cdn.steamworkshop.net/files/RES_01', COM_RES_DOW_COUNT: 8420, COM_RES_UPL_DATE: '2026-10-15' },
+        { COM_RES_ID: 'RES_02', COM_POST_ID: 'POST_02', COM_RES_FILE_NAME: 'Scadutree_Fragments_Map_4K.png', COM_RES_FILE_TYPE: 'PNG', COM_RES_FILE_SIZE: '24.6 MB', COM_RES_FILE_URL: 'https://cdn.steamworkshop.net/files/RES_02', COM_RES_DOW_COUNT: 19300, COM_RES_UPL_DATE: '2026-11-02' },
+        { COM_RES_ID: 'RES_03', COM_POST_ID: 'POST_03', COM_RES_FILE_NAME: 'BG3_Honour_Paladin_Build.pdf', COM_RES_FILE_TYPE: 'PDF', COM_RES_FILE_SIZE: '8.2 MB', COM_RES_FILE_URL: 'https://cdn.steamworkshop.net/files/RES_03', COM_RES_DOW_COUNT: 6150, COM_RES_UPL_DATE: '2026-11-18' }
+      ]
+    };
+
+    /**
+     * =========================================================================
+     * 3. APPLICATION STATE & STORAGE MANAGEMENT
+     * =========================================================================
+     */
+    const STORAGE_KEY = 'steam_erd_admin_db_v1';
+    const SYNC_CONFIG_KEY = 'steam_erd_sheet_sync_v1';
+    let db = {};
+    let sheetSyncConfig = {
+      url: '',
+      autoSync: true
+    };
+    let currentTable = 'PLAYER';
+    let selectedRowIndex = null;
+
+    const APPS_SCRIPT_TEMPLATE = `function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    const payload = JSON.parse(e.postData.contents);
+    const action = payload.action;       // "insert" | "delete" | "readAll"
+    const tableName = payload.tableName; // 例如 "PLAYER", "GAME"
+    const record = payload.record || {};
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(tableName);
+
+    if (!sheet) {
+      return jsonResponse({ ok: false, error: "找不到工作表：" + tableName });
+    }
+
+    const lastCol = sheet.getLastColumn();
+    if (lastCol < 1) {
+      return jsonResponse({ ok: false, error: tableName + " 第 2 列沒有欄位標題" });
+    }
+
+    // 讀取第 2 橫行（Row 2）作為欄位名稱對照表
+    const headers = sheet.getRange(2, 1, 1, lastCol).getValues()[0].map(h => h.toString().trim());
+
+    if (action === "insert") {
+      const newRow = headers.map(colName => {
+        return record[colName] !== undefined && record[colName] !== null ? record[colName] : "";
+      });
+      const lastRow = sheet.getLastRow();
+      const targetRow = lastRow < 3 ? 3 : lastRow + 1;
+      sheet.getRange(targetRow, 1, 1, headers.length).setValues([newRow]);
+      return jsonResponse({ ok: true, message: "已新增至 " + tableName + " 第 " + targetRow + " 列", row: targetRow });
+    }
+
+    if (action === "delete") {
+      const pkColName = payload.pkColumn || headers[0];
+      const pkColIndex = headers.indexOf(pkColName);
+      const pkValue = record[pkColName];
+
+      if (pkColIndex === -1 || pkValue === undefined || pkValue === "") {
+        return jsonResponse({ ok: false, error: "缺少有效的主鍵（PK）值，無法刪除" });
+      }
+
+      const lastRow = sheet.getLastRow();
+      if (lastRow < 3) {
+        return jsonResponse({ ok: false, error: tableName + " 沒有可刪除的資料列" });
+      }
+
+      const dataRows = sheet.getRange(3, 1, lastRow - 2, lastCol).getValues();
+      let deletedCount = 0;
+
+      for (let i = dataRows.length - 1; i >= 0; i--) {
+        if (dataRows[i][pkColIndex].toString().trim() === pkValue.toString().trim()) {
+          sheet.deleteRow(i + 3);
+          deletedCount++;
+        }
+      }
+
+      return jsonResponse({ ok: true, message: "已從 " + tableName + " 刪除 " + deletedCount + " 筆紀錄" });
+    }
+
+    if (action === "readAll") {
+      const lastRow = sheet.getLastRow();
+      if (lastRow < 3) {
+        return jsonResponse({ ok: true, headers: headers, rows: [] });
+      }
+      const values = sheet.getRange(3, 1, lastRow - 2, lastCol).getValues();
+      const rows = values
+        .filter(r => r.some(cell => cell !== "" && cell !== null))
+        .map(r => {
+          const obj = {};
+          headers.forEach((h, idx) => {
+            obj[h] = r[idx] instanceof Date ? r[idx].toISOString().split("T")[0] : r[idx];
+          });
+          return obj;
+        });
+      return jsonResponse({ ok: true, headers: headers, rows: rows });
+    }
+
+    return jsonResponse({ ok: false, error: "不支援的 action：" + action });
+  } catch (err) {
+    return jsonResponse({ ok: false, error: err.message });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function jsonResponse(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}`;
+
+    function loadSheetSyncConfig() {
+      try {
+        const savedCfg = localStorage.getItem(SYNC_CONFIG_KEY);
+        if (savedCfg) {
+          const parsed = JSON.parse(savedCfg);
+          sheetSyncConfig.url = (parsed.url || '').trim();
+          sheetSyncConfig.autoSync = parsed.autoSync !== false;
+        }
+      } catch (e) {
+        console.error('Failed to load sheet sync config:', e);
+      }
+      updateSyncStatusIndicator();
+    }
+
+    function saveSheetSyncConfig() {
+      const urlVal = document.getElementById('sheet-webapp-url-input').value.trim();
+      const autoVal = document.getElementById('sheet-auto-sync-toggle').checked;
+
+      if (urlVal && !urlVal.startsWith('https://script.google.com/macros/s/')) {
+        showToast('網址格式建議為 https://script.google.com/macros/s/.../exec');
+      }
+
+      sheetSyncConfig = { url: urlVal, autoSync: autoVal };
+      try {
+        localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(sheetSyncConfig));
+      } catch (e) {
+        console.error('Failed to save sheet sync config:', e);
+      }
+      updateSyncStatusIndicator();
+      closeModal('sheet-sync-modal');
+      showToast(urlVal ? '已儲存 Google Sheet 連線設定' : '已清除 Google Sheet 連線網址');
+    }
+
+    function updateSyncStatusIndicator() {
+      const dot = document.getElementById('sheet-sync-dot');
+      if (!dot) return;
+      if (sheetSyncConfig.url && sheetSyncConfig.autoSync) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+      } else if (sheetSyncConfig.url) {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+      }
+    }
+
+    function openSheetSyncModal() {
+      document.getElementById('sheet-webapp-url-input').value = sheetSyncConfig.url || '';
+      document.getElementById('sheet-auto-sync-toggle').checked = Boolean(sheetSyncConfig.autoSync);
+      document.getElementById('apps-script-code-box').textContent = APPS_SCRIPT_TEMPLATE;
+      const modal = document.getElementById('sheet-sync-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function copyAppsScriptCode() {
+      const textarea = document.createElement('textarea');
+      textarea.value = APPS_SCRIPT_TEMPLATE;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+
+      const label = document.getElementById('copy-apps-script-text');
+      label.textContent = '已複製！';
+      showToast('已複製 Google Apps Script 程式碼');
+      setTimeout(() => { label.textContent = '複製 Apps Script'; }, 2000);
+    }
+
+    async function postToSheetWebApp(payload) {
+      if (!sheetSyncConfig.url) return null;
+      const res = await fetch(sheetSyncConfig.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    }
+
+    async function syncRowToGoogleSheet(action, tableName, record, pkColumn = null) {
+      if (!sheetSyncConfig.url || !sheetSyncConfig.autoSync) return;
+      try {
+        const result = await postToSheetWebApp({ action, tableName, record, pkColumn });
+        if (result && result.ok) {
+          showToast(`Google Sheet 同步成功 (${tableName})`);
+        } else if (result && result.error) {
+          showToast(`Sheet 同步提示：${result.error}`);
+        }
+      } catch (err) {
+        console.error('Google Sheet sync error:', err);
+        showToast('連線 Google Sheet 失敗，請檢查 Web App 網址與權限');
+      }
+    }
+
+    async function pullFromGoogleSheet() {
+      if (!sheetSyncConfig.url) {
+        openSheetSyncModal();
+        showToast('請先輸入 Google Apps Script Web App 網址');
+        return;
+      }
+
+      const btn = document.getElementById('pull-sheet-btn');
+      if (btn) btn.disabled = true;
+      showToast(`正在從 Google Sheet 讀取 ${currentTable}...`);
+
+      try {
+        const result = await postToSheetWebApp({ action: 'readAll', tableName: currentTable });
+        if (!result || !result.ok) {
+          showToast(`讀取失敗：${(result && result.error) || '未知錯誤'}`);
+          return;
+        }
+
+        const meta = SCHEMA[currentTable];
+        const sheetRows = Array.isArray(result.rows) ? result.rows : [];
+        const normalizedRows = sheetRows.map(r => {
+          const clean = {};
+          meta.columns.forEach(c => {
+            clean[c.name] = r[c.name] !== undefined && r[c.name] !== null ? String(r[c.name]) : '';
+          });
+          return clean;
+        });
+
+        db[currentTable] = normalizedRows;
+        saveDatabase();
+        selectedRowIndex = null;
+        renderSidebar();
+        renderTableView();
+        resetInspectorPlaceholder();
+        showToast(`已從 Google Sheet 同步 ${normalizedRows.length} 筆 ${currentTable} 紀錄`);
+      } catch (err) {
+        console.error('Pull from Google Sheet failed:', err);
+        showToast('讀取 Google Sheet 時發生錯誤');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function loadDatabase() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          db = JSON.parse(saved);
+          // 確保所有 16 張表都存在
+          for (const tbl of Object.keys(SCHEMA)) {
+            if (!Array.isArray(db[tbl])) {
+              db[tbl] = JSON.parse(JSON.stringify(INITIAL_DATA[tbl] || []));
+            }
+          }
+        } else {
+          db = JSON.parse(JSON.stringify(INITIAL_DATA));
+          saveDatabase();
+        }
+      } catch (e) {
+        console.error('Failed to load DB from localStorage:', e);
+        db = JSON.parse(JSON.stringify(INITIAL_DATA));
+      }
+    }
+
+    function saveDatabase() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      } catch (e) {
+        console.error('Failed to save DB:', e);
+      }
+    }
+
+    function showToast(msg) {
+      const banner = document.getElementById('toast-banner');
+      document.getElementById('toast-text').textContent = msg;
+      banner.classList.remove('hidden');
+      banner.classList.add('flex');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        banner.classList.add('hidden');
+        banner.classList.remove('flex');
+      }, 3000);
+    }
+
+    /**
+     * =========================================================================
+     * 4. SIDEBAR & NAVIGATION RENDERING
+     * =========================================================================
+     */
+    function renderSidebar() {
+      const nav = document.getElementById('sidebar-nav');
+      const mobileSelect = document.getElementById('mobile-table-select');
+      nav.innerHTML = '';
+      mobileSelect.innerHTML = '';
+
+      // 按模組分組
+      const modules = {};
+      let totalRows = 0;
+
+      Object.entries(SCHEMA).forEach(([tableName, meta]) => {
+        if (!modules[meta.module]) modules[meta.module] = [];
+        const count = (db[tableName] || []).length;
+        totalRows += count;
+        modules[meta.module].push({ tableName, count, meta });
+
+        // 手機版選單項目
+        const opt = document.createElement('option');
+        opt.value = tableName;
+        opt.textContent = `${tableName} (${count})`;
+        if (tableName === currentTable) opt.selected = true;
+        mobileSelect.appendChild(opt);
+      });
+
+      document.getElementById('total-records-badge').textContent = `${totalRows} total rows`;
+
+      // 桌面版分組按鈕
+      Object.entries(modules).forEach(([modTitle, items]) => {
+        const section = document.createElement('div');
+        section.innerHTML = `<div class="text-[11px] font-bold text-steam-muted uppercase tracking-wider px-2 mb-1.5">${modTitle}</div>`;
+
+        const list = document.createElement('div');
+        list.className = 'space-y-1';
+
+        items.forEach(({ tableName, count }) => {
+          const isActive = tableName === currentTable;
+          const btn = document.createElement('button');
+          btn.onclick = () => selectTable(tableName);
+          btn.className = `w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-mono transition cursor-pointer ${
+            isActive
+              ? 'bg-gradient-to-r from-steam-bright/25 to-steam-hover text-white font-semibold border border-steam-blue/40 shadow-sm'
+              : 'text-steam-text hover:bg-steam-hover/40 hover:text-white'
+          }`;
+
+          btn.innerHTML = `
+            <span class="truncate">${tableName}</span>
+            <span class="px-1.5 py-0.5 rounded text-[10px] ${
+              isActive ? 'bg-steam-blue text-steam-darkest font-bold' : 'bg-steam-darkest text-steam-muted'
+            }">${count}</span>
+          `;
+          list.appendChild(btn);
+        });
+
+        section.appendChild(list);
+        nav.appendChild(section);
+      });
+    }
+
+    function selectTable(tableName, highlightRowIdx = null) {
+      currentTable = tableName;
+      selectedRowIndex = highlightRowIdx;
+      document.getElementById('table-search-input').value = '';
+      renderSidebar();
+      renderTableView();
+
+      if (highlightRowIdx !== null && db[tableName][highlightRowIdx]) {
+        inspectRow(tableName, highlightRowIdx);
+      } else {
+        resetInspectorPlaceholder();
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 5. MAIN DATA GRID RENDERING
+     * =========================================================================
+     */
+    function renderTableView() {
+      const meta = SCHEMA[currentTable];
+      const rows = db[currentTable] || [];
+
+      document.getElementById('current-table-title').textContent = currentTable;
+      document.getElementById('current-table-type').textContent = meta.type;
+      document.getElementById('current-table-count').textContent = `${rows.length} 筆紀錄`;
+      document.getElementById('current-table-desc').textContent = meta.desc;
+
+      // 渲染關聯提示橫幅
+      const relBar = document.getElementById('schema-relations-bar');
+      relBar.innerHTML = `<span class="font-semibold text-steam-blue">ERD 關聯規則:</span>`;
+      meta.relationsText.forEach(txt => {
+        const badge = document.createElement('span');
+        badge.className = 'px-2.5 py-0.5 rounded bg-steam-darkest border border-steam-hover text-steam-text font-mono text-[11px]';
+        badge.textContent = txt;
+        relBar.appendChild(badge);
+      });
+
+      // 渲染表頭 (帶 PK / FK 標籤)
+      const thead = document.getElementById('data-table-head');
+      const trHead = document.createElement('tr');
+
+      meta.columns.forEach(col => {
+        const th = document.createElement('th');
+        th.className = 'py-3 px-4 font-mono whitespace-nowrap select-none';
+
+        let keyBadge = '';
+        if (col.key === 'PK') {
+          keyBadge = `<span class="ml-1.5 px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">PK</span>`;
+        } else if (col.key === 'FK') {
+          keyBadge = `<span class="ml-1.5 px-1.5 py-0.5 text-[10px] font-bold rounded bg-sky-500/20 text-steam-blue border border-steam-blue/40" title="外鍵參照: ${col.fk.table}.${col.fk.col}">FK</span>`;
+        } else if (col.key === 'PK,FK') {
+          keyBadge = `<span class="ml-1.5 px-1.5 py-0.5 text-[10px] font-bold rounded bg-purple-500/20 text-purple-300 border border-purple-400/40" title="複合主鍵/延伸外鍵: ${col.fk.table}.${col.fk.col}">PK,FK</span>`;
+        }
+
+        th.innerHTML = `<div class="flex items-center"><span>${col.name}</span>${keyBadge}</div>`;
+        trHead.appendChild(th);
+      });
+
+      // 操作欄
+      const thAction = document.createElement('th');
+      thAction.className = 'py-3 px-4 text-right whitespace-nowrap';
+      thAction.textContent = '操作 (Actions)';
+      trHead.appendChild(thAction);
+
+      thead.innerHTML = '';
+      thead.appendChild(trHead);
+
+      renderTableBody();
+    }
+
+    function renderTableBody() {
+      const meta = SCHEMA[currentTable];
+      const rows = db[currentTable] || [];
+      const query = document.getElementById('table-search-input').value.trim().toLowerCase();
+      const tbody = document.getElementById('data-table-body');
+      tbody.innerHTML = '';
+
+      const filtered = rows
+        .map((row, originalIndex) => ({ row, originalIndex }))
+        .filter(({ row }) => {
+          if (!query) return true;
+          return Object.values(row).some(val => String(val).toLowerCase().includes(query));
+        });
+
+      if (filtered.length === 0) {
+        const emptyTr = document.createElement('tr');
+        emptyTr.innerHTML = `
+          <td colspan="${meta.columns.length + 1}" class="py-10 text-center text-steam-muted text-sm">
+            找不到符合條件的資料紀錄。你可以點擊右上角「新增紀錄 (INSERT)」加入數據。
+          </td>
+        `;
+        tbody.appendChild(emptyTr);
+        return;
+      }
+
+      filtered.forEach(({ row, originalIndex }) => {
+        const tr = document.createElement('tr');
+        const isSelected = originalIndex === selectedRowIndex;
+        tr.className = `transition cursor-pointer ${
+          isSelected ? 'bg-steam-hover/70' : 'hover:bg-steam-hover/35'
+        }`;
+        tr.onclick = () => {
+          selectedRowIndex = originalIndex;
+          renderTableBody();
+          inspectRow(currentTable, originalIndex);
+        };
+
+        meta.columns.forEach(col => {
+          const td = document.createElement('td');
+          td.className = 'py-3 px-4 whitespace-nowrap font-mono text-xs';
+          const val = row[col.name] ?? '';
+
+          if (col.fk) {
+            // 可點擊跳轉追蹤的 Foreign Key 儲存格
+            const parentRow = (db[col.fk.table] || []).find(r => String(r[col.fk.col]) === String(val));
+            const labelHint = parentRow && col.fk.labelCol ? ` (${parentRow[col.fk.labelCol]})` : '';
+            td.innerHTML = `
+              <button type="button" onclick="event.stopPropagation(); jumpToReferencedRecord('${col.fk.table}', '${col.fk.col}', '${val}')"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-steam-blue/15 hover:bg-steam-blue/30 text-steam-blue border border-steam-blue/30 transition cursor-pointer"
+                title="點擊跳轉至 ${col.fk.table} 表檢視此關聯紀錄">
+                <span>${escapeHtml(val)}</span>
+                <span class="text-[10px] text-steam-muted font-sans">${escapeHtml(labelHint)}</span>
+                <svg class="w-3 h-3 opacity-75" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+              </button>
+            `;
+          } else if (col.key === 'PK') {
+            td.innerHTML = `<span class="font-semibold text-amber-300">${escapeHtml(val)}</span>`;
+          } else {
+            td.classList.remove('font-mono');
+            td.classList.add('text-steam-text', 'max-w-xs', 'truncate');
+            td.title = val;
+            td.textContent = val;
+          }
+
+          tr.appendChild(td);
+        });
+
+        // 刪除按鈕
+        const tdAction = document.createElement('td');
+        tdAction.className = 'py-3 px-4 text-right whitespace-nowrap';
+        tdAction.innerHTML = `
+          <button type="button" onclick="event.stopPropagation(); requestDeleteRow('${currentTable}', ${originalIndex})"
+            class="px-2.5 py-1 rounded bg-rose-950/50 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 text-xs transition cursor-pointer"
+            title="刪除此筆紀錄 (會檢查外鍵依賴)">
+            刪除
+          </button>
+        `;
+        tr.appendChild(tdAction);
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    function jumpToReferencedRecord(targetTable, targetCol, targetVal) {
+      const idx = (db[targetTable] || []).findIndex(r => String(r[targetCol]) === String(targetVal));
+      if (idx !== -1) {
+        selectTable(targetTable, idx);
+        showToast(`已追蹤外鍵跳轉至 ${targetTable} (${targetCol} = ${targetVal})`);
+      } else {
+        showToast(`找不到 ${targetTable} 中的 ${targetVal}`);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 6. RELATIONAL INSPECTOR (右側關聯樹即時檢視器)
+     * =========================================================================
+     */
+    function resetInspectorPlaceholder() {
+      document.getElementById('inspector-content').innerHTML = `
+        <div class="text-center py-12 px-4 border border-dashed border-steam-hover rounded-xl bg-steam-darkest/40">
+          <svg class="w-10 h-10 text-steam-muted mx-auto mb-3 opacity-60" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+          </svg>
+          <p class="text-sm font-medium text-steam-text">尚未選取資料列</p>
+          <p class="text-xs text-steam-muted mt-1 leading-relaxed">點擊表格中任何一筆紀錄，右側會即時顯示該筆資料所有的 <b>Parent (父表參照)</b> 與 <b>Child (子表關聯)</b> 紀錄。</p>
+        </div>
+      `;
+    }
+
+    function inspectRow(tableName, rowIndex) {
+      const meta = SCHEMA[tableName];
+      const row = db[tableName][rowIndex];
+      if (!row) return;
+
+      const container = document.getElementById('inspector-content');
+      let html = '';
+
+      // 1. 當前選取紀錄摘要卡
+      html += `
+        <div class="p-3.5 rounded-xl bg-steam-darkest border border-steam-blue/40 shadow">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold font-mono text-steam-blue">SELECTED ROW · ${tableName}</span>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-steam-hover text-white font-mono">Row #${rowIndex + 1}</span>
+          </div>
+          <div class="space-y-1 text-xs">
+            ${meta.columns.map(c => `
+              <div class="flex justify-between gap-2 py-0.5 border-b border-white/5 last:border-0">
+                <span class="font-mono text-steam-muted">${c.name}:</span>
+                <span class="font-mono text-white text-right truncate max-w-[190px]" title="${escapeHtml(row[c.name])}">${escapeHtml(row[c.name])}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+
+      // 2. 向上追蹤：此紀錄透過 FK 參照的父表紀錄 (Referenced Parent Records)
+      const fkCols = meta.columns.filter(c => c.fk);
+      if (fkCols.length > 0) {
+        html += `<div class="space-y-2">
+          <div class="text-xs font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+            <span>▲ 參照父表 (Parent References via FK)</span>
+          </div>`;
+
+        fkCols.forEach(col => {
+          const fkVal = row[col.name];
+          const parentIdx = (db[col.fk.table] || []).findIndex(r => String(r[col.fk.col]) === String(fkVal));
+          const parentRow = parentIdx !== -1 ? db[col.fk.table][parentIdx] : null;
+
+          html += `
+            <div class="p-3 rounded-lg bg-steam-card/80 border border-amber-400/30 text-xs">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="font-mono font-bold text-amber-300">${col.name} → ${col.fk.table}</span>
+                ${parentRow ? `<button onclick="selectTable('${col.fk.table}', ${parentIdx})" class="text-[11px] text-steam-blue hover:underline cursor-pointer">前往檢視 →</button>` : ''}
+              </div>
+              ${parentRow
+                ? `<div class="space-y-1 text-[11px] text-steam-text font-mono">
+                    ${Object.entries(parentRow).slice(0, 4).map(([k, v]) => `<div><span class="text-steam-muted">${k}:</span> ${escapeHtml(v)}</div>`).join('')}
+                   </div>`
+                : `<div class="text-rose-300">找不到對應父紀錄 (${fkVal})</div>`
+              }
+            </div>
+          `;
+        });
+        html += `</div>`;
+      }
+
+      // 3. 向下追蹤：所有引用此紀錄 PK 的子表紀錄 (Dependent Child Records)
+      const childLinks = [];
+      Object.entries(SCHEMA).forEach(([otherTable, otherMeta]) => {
+        otherMeta.columns.forEach(otherCol => {
+          if (otherCol.fk && otherCol.fk.table === tableName) {
+            const pkVal = row[otherCol.fk.col];
+            const matches = (db[otherTable] || [])
+              .map((r, idx) => ({ r, idx }))
+              .filter(({ r }) => String(r[otherCol.name]) === String(pkVal));
+            if (matches.length > 0) {
+              childLinks.push({ childTable: otherTable, viaCol: otherCol.name, matches });
+            }
+          }
+        });
+      });
+
+      if (childLinks.length > 0) {
+        html += `<div class="space-y-2">
+          <div class="text-xs font-bold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
+            <span>▼ 關聯子表紀錄 (Dependent Child Rows)</span>
+          </div>`;
+
+        childLinks.forEach(({ childTable, viaCol, matches }) => {
+          html += `
+            <div class="p-3 rounded-lg bg-steam-card/80 border border-emerald-500/30 text-xs space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-mono font-bold text-emerald-300">${childTable}</span>
+                <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 font-mono text-[10px]">${matches.length} 筆關聯 (via ${viaCol})</span>
+              </div>
+              <div class="space-y-1.5">
+                ${matches.map(({ r, idx }) => {
+                  const summary = Object.entries(r).slice(0, 3).map(([k, v]) => `${k}: ${v}`).join(' | ');
+                  return `
+                    <div onclick="selectTable('${childTable}', ${idx})" class="p-2 rounded bg-steam-darkest/90 hover:bg-steam-hover border border-white/5 font-mono text-[11px] text-steam-text truncate cursor-pointer transition" title="${escapeHtml(summary)}">
+                      ${escapeHtml(summary)}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        });
+        html += `</div>`;
+      } else {
+        html += `
+          <div class="p-3 rounded-lg bg-steam-darkest/50 border border-white/5 text-xs text-steam-muted">
+            目前沒有其他子表紀錄參照此筆主鍵。
+          </div>
+        `;
+      }
+
+      container.innerHTML = html;
+    }
+
+    /**
+     * =========================================================================
+     * 7. INSERT RECORD WITH REFERENTIAL INTEGRITY & PK VALIDATION
+     * =========================================================================
+     */
+    function openInsertModal() {
+      const meta = SCHEMA[currentTable];
+      document.getElementById('insert-modal-title').textContent = `INSERT INTO ${currentTable}`;
+      const container = document.getElementById('insert-fields-container');
+      const errBox = document.getElementById('insert-error-box');
+      errBox.classList.add('hidden');
+      errBox.textContent = '';
+      container.innerHTML = '';
+
+      meta.columns.forEach(col => {
+        const wrapper = document.createElement('div');
+        const badge = col.key
+          ? `<span class="ml-1.5 px-1.5 py-0.5 text-[10px] font-mono rounded bg-steam-hover text-steam-blue">${col.key}</span>`
+          : '';
+
+        let labelHtml = `
+          <label class="block text-xs font-mono font-semibold text-steam-text mb-1">
+            ${col.name} ${badge}
+            <span class="text-steam-muted font-normal ml-1">(${col.sqlType})</span>
+          </label>
+        `;
+
+        if (col.fk) {
+          // 外鍵：強制使用 Dropdown 選擇父表現有主鍵
+          const parentRows = db[col.fk.table] || [];
+          const optionsHtml = parentRows.map(pr => {
+            const pkVal = pr[col.fk.col];
+            const labelVal = col.fk.labelCol ? ` — ${pr[col.fk.labelCol]}` : '';
+            return `<option value="${escapeHtml(pkVal)}">${escapeHtml(pkVal + labelVal)}</option>`;
+          }).join('');
+
+          wrapper.innerHTML = labelHtml + `
+            <select name="${col.name}" required class="w-full bg-steam-darkest border border-steam-blue/50 rounded-lg px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-steam-bright">
+              ${parentRows.length > 0 ? optionsHtml : '<option value="">(無可用的父表主鍵，請先新增父表資料)</option>'}
+            </select>
+            <p class="text-[11px] text-steam-blue mt-0.5">Foreign Key 參照: ${col.fk.table}.${col.fk.col}</p>
+          `;
+        } else if (col.options) {
+          const opts = col.options.map(o => `<option value="${o}">${o}</option>`).join('');
+          wrapper.innerHTML = labelHtml + `
+            <select name="${col.name}" class="w-full bg-steam-darkest border border-steam-hover rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-steam-blue">
+              ${opts}
+            </select>
+          `;
+        } else {
+          const type = col.inputType || 'text';
+          const defaultVal = type === 'date' ? new Date().toISOString().split('T')[0] : '';
+          wrapper.innerHTML = labelHtml + `
+            <input type="${type}" step="any" name="${col.name}" required value="${defaultVal}" placeholder="${col.placeholder || ''}"
+              class="w-full bg-steam-darkest border border-steam-hover rounded-lg px-3 py-2 text-sm font-mono text-white placeholder-steam-muted/60 focus:outline-none focus:border-steam-blue" />
+          `;
+        }
+
+        container.appendChild(wrapper);
+      });
+
+      const modal = document.getElementById('insert-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function handleInsertSubmit(e) {
+      e.preventDefault();
+      const meta = SCHEMA[currentTable];
+      const formData = new FormData(e.target);
+      const newRow = {};
+      const errBox = document.getElementById('insert-error-box');
+
+      for (const col of meta.columns) {
+        const val = (formData.get(col.name) || '').toString().trim();
+        if (!val) {
+          errBox.textContent = `錯誤：欄位 ${col.name} 不可為空！`;
+          errBox.classList.remove('hidden');
+          return;
+        }
+        newRow[col.name] = val;
+      }
+
+      // 檢查主鍵 / 複合主鍵唯一性 (Primary Key Uniqueness Constraint)
+      const existingRows = db[currentTable] || [];
+      const isDuplicatePk = existingRows.some(r =>
+        meta.pk.every(pkCol => String(r[pkCol]).toLowerCase() === String(newRow[pkCol]).toLowerCase())
+      );
+
+      if (isDuplicatePk) {
+        const pkDesc = meta.pk.map(k => `${k}="${newRow[k]}"`).join(', ');
+        errBox.textContent = `主鍵衝突 (PRIMARY KEY Violation)：資料表 ${currentTable} 中已存在 (${pkDesc})！若是 1:1 延伸表，每個父實體只能對應一筆紀錄。`;
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      // 檢查自我關聯 FRIENDSHIP 不可加自己為好友
+      if (currentTable === 'FRIENDSHIP' && newRow.PLA_ID === newRow.FRI_PLAYER_ID) {
+        errBox.textContent = `邏輯錯誤：玩家不可將自己 (${newRow.PLA_ID}) 加入好友名單！`;
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      db[currentTable].push(newRow);
+      saveDatabase();
+      syncRowToGoogleSheet('insert', currentTable, newRow, meta.pk[0] || null);
+      closeModal('insert-modal');
+      const newIdx = db[currentTable].length - 1;
+      selectTable(currentTable, newIdx);
+      showToast(`成功新增 1 筆紀錄至 ${currentTable}`);
+    }
+
+    /**
+     * =========================================================================
+     * 8. DELETE WITH REFERENTIAL INTEGRITY (CASCADE / RESTRICT DEMO)
+     * =========================================================================
+     */
+    function requestDeleteRow(tableName, rowIndex) {
+      const row = db[tableName][rowIndex];
+      if (!row) return;
+
+      // 檢查是否有其他子表正在參照此紀錄
+      const dependents = [];
+      Object.entries(SCHEMA).forEach(([otherTable, otherMeta]) => {
+        otherMeta.columns.forEach(col => {
+          if (col.fk && col.fk.table === tableName) {
+            const targetPk = row[col.fk.col];
+            const count = (db[otherTable] || []).filter(r => String(r[col.name]) === String(targetPk)).length;
+            if (count > 0) {
+              dependents.push({ table: otherTable, col: col.name, val: targetPk, count });
+            }
+          }
+        });
+      });
+
+      if (dependents.length > 0) {
+        const depSummary = dependents.map(d => `• ${d.table} (${d.count} 筆 via ${d.col})`).join('<br>');
+        openCustomDialog(
+          '外鍵參照限制警告 (FOREIGN KEY Constraint)',
+          `無法直接刪除 ${tableName} 的此筆紀錄，因為以下子表仍有外鍵依賴：<br><br><div class="font-mono text-xs bg-steam-darkest p-2.5 rounded border border-amber-500/30 text-amber-200">${depSummary}</div><br>你可以選擇執行 <b>ON DELETE CASCADE (連帶刪除所有關聯子紀錄)</b> 或取消操作。`,
+          [
+            { label: '取消 (RESTRICT)', className: 'px-3 py-1.5 rounded-lg bg-steam-card text-steam-text text-xs font-medium cursor-pointer', onClick: () => closeModal('dialog-modal') },
+            {
+              label: '執行連帶刪除 (CASCADE)',
+              className: 'px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer',
+              onClick: () => {
+                const deletedTargets = collectCascadeTargets(tableName, rowIndex);
+                cascadeDelete(tableName, rowIndex);
+                saveDatabase();
+                deletedTargets.forEach(t => {
+                  const pkCol = SCHEMA[t.tableName].pk[0];
+                  syncRowToGoogleSheet('delete', t.tableName, t.row, pkCol);
+                });
+                closeModal('dialog-modal');
+                selectTable(currentTable);
+                showToast(`已執行 CASCADE 連帶刪除 ${tableName} 及相關子表紀錄`);
+              }
+            }
+          ]
+        );
+      } else {
+        const deletedRow = db[tableName][rowIndex];
+        const pkCol = SCHEMA[tableName].pk[0];
+        db[tableName].splice(rowIndex, 1);
+        saveDatabase();
+        syncRowToGoogleSheet('delete', tableName, deletedRow, pkCol);
+        selectTable(currentTable);
+        showToast(`已從 ${tableName} 刪除該筆紀錄`);
+      }
+    }
+
+    function collectCascadeTargets(tableName, rowIndex, acc = []) {
+      const row = db[tableName][rowIndex];
+      if (!row) return acc;
+
+      Object.entries(SCHEMA).forEach(([otherTable, otherMeta]) => {
+        otherMeta.columns.forEach(col => {
+          if (col.fk && col.fk.table === tableName) {
+            const targetPk = row[col.fk.col];
+            (db[otherTable] || []).forEach((r, idx) => {
+              if (String(r[col.name]) === String(targetPk)) {
+                collectCascadeTargets(otherTable, idx, acc);
+              }
+            });
+          }
+        });
+      });
+
+      acc.push({ tableName, row });
+      return acc;
+    }
+
+    function cascadeDelete(tableName, rowIndex) {
+      const row = db[tableName][rowIndex];
+      if (!row) return;
+
+      // 先刪除所有子表依賴
+      Object.entries(SCHEMA).forEach(([otherTable, otherMeta]) => {
+        otherMeta.columns.forEach(col => {
+          if (col.fk && col.fk.table === tableName) {
+            const targetPk = row[col.fk.col];
+            for (let i = (db[otherTable] || []).length - 1; i >= 0; i--) {
+              if (String(db[otherTable][i][col.name]) === String(targetPk)) {
+                cascadeDelete(otherTable, i);
+              }
+            }
+          }
+        });
+      });
+
+      // 再刪除自身
+      const idxNow = db[tableName].indexOf(row);
+      if (idxNow !== -1) {
+        db[tableName].splice(idxNow, 1);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 9. ERD VISUAL SCHEMA MAP & SQL DDL GENERATOR
+     * =========================================================================
+     */
+    function openErdModal() {
+      const grid = document.getElementById('erd-grid-container');
+      grid.innerHTML = '';
+
+      Object.entries(SCHEMA).forEach(([tableName, meta]) => {
+        const card = document.createElement('div');
+        card.onclick = () => {
+          closeModal('erd-modal');
+          selectTable(tableName);
+        };
+        card.className = 'bg-steam-dark border border-steam-hover hover:border-steam-blue rounded-xl overflow-hidden shadow-lg flex flex-col cursor-pointer transition transform hover:-translate-y-0.5';
+
+        const colsHtml = meta.columns.map(c => {
+          let tag = '<span class="w-10 inline-block"></span>';
+          if (c.key === 'PK') tag = '<span class="w-10 inline-block text-amber-400 font-bold">PK</span>';
+          if (c.key === 'FK') tag = '<span class="w-10 inline-block text-steam-blue font-bold">FK</span>';
+          if (c.key === 'PK,FK') tag = '<span class="w-10 inline-block text-purple-400 font-bold">PK,FK</span>';
+
+          return `
+            <div class="px-3 py-1 text-[11px] font-mono flex items-center justify-between border-b border-white/5 last:border-0">
+              <div class="truncate">${tag}<span class="text-steam-text">${c.name}</span></div>
+              ${c.fk ? `<span class="text-[9px] text-steam-muted ml-1">→${c.fk.table}</span>` : ''}
+            </div>
+          `;
+        }).join('');
+
+        card.innerHTML = `
+          <div class="px-3 py-2 bg-steam-hover/70 border-b border-steam-blue/30 flex items-center justify-between">
+            <span class="font-mono font-bold text-xs text-white">${tableName}</span>
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-steam-darkest text-steam-blue">${(db[tableName] || []).length} rows</span>
+          </div>
+          <div class="divide-y divide-white/5 flex-1">
+            ${colsHtml}
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+
+      const modal = document.getElementById('erd-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function openSqlModal() {
+      let sql = `-- ============================================================\n`;
+      sql += `-- STEAM RELATIONAL DATABASE SCHEMA (16 TABLES FROM ERD)\n`;
+      sql += `-- Generated by SteamDB Admin Demo\n`;
+      sql += `-- ============================================================\n\n`;
+
+      Object.entries(SCHEMA).forEach(([tableName, meta]) => {
+        sql += `CREATE TABLE ${tableName} (\n`;
+        const lines = [];
+
+        meta.columns.forEach(col => {
+          lines.push(`    ${col.name.padEnd(24)} ${col.sqlType} NOT NULL`);
+        });
+
+        // Primary Key Constraint
+        lines.push(`    PRIMARY KEY (${meta.pk.join(', ')})`);
+
+        // Foreign Key Constraints
+        meta.columns.forEach(col => {
+          if (col.fk) {
+            lines.push(`    FOREIGN KEY (${col.name}) REFERENCES ${col.fk.table}(${col.fk.col}) ON DELETE CASCADE`);
+          }
+        });
+
+        sql += lines.join(',\n');
+        sql += `\n);\n\n`;
+      });
+
+      document.getElementById('sql-ddl-output').textContent = sql;
+      const modal = document.getElementById('sql-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function copySqlToClipboard() {
+      const text = document.getElementById('sql-ddl-output').textContent;
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+
+      const btnText = document.getElementById('copy-sql-btn-text');
+      btnText.textContent = '已複製！';
+      showToast('SQL CREATE TABLE 語法已複製到剪貼簿');
+      setTimeout(() => { btnText.textContent = '複製 SQL'; }, 2000);
+    }
+
+    /**
+     * =========================================================================
+     * 10. DIALOGS, RESET & HELPERS
+     * =========================================================================
+     */
+    function confirmResetData() {
+      openCustomDialog(
+        '重置預設示範數據 (Reset Demo Data)',
+        '確定要清除你剛才新增或修改的紀錄，並還原成系統預設的 Steam 示範資料嗎？',
+        [
+          { label: '取消', className: 'px-3 py-1.5 rounded-lg bg-steam-card text-steam-text text-xs font-medium cursor-pointer', onClick: () => closeModal('dialog-modal') },
+          {
+            label: '確認還原預設值',
+            className: 'px-3 py-1.5 rounded-lg bg-steam-bright text-steam-darkest text-xs font-bold cursor-pointer',
+            onClick: () => {
+              db = JSON.parse(JSON.stringify(INITIAL_DATA));
+              saveDatabase();
+              closeModal('dialog-modal');
+              selectTable(currentTable);
+              showToast('已還原全部 16 張資料表的預設示範數據');
+            }
+          }
+        ]
+      );
+    }
+
+    function openCustomDialog(title, messageHtml, buttons) {
+      document.getElementById('dialog-title').textContent = title;
+      document.getElementById('dialog-message').innerHTML = messageHtml;
+      const actions = document.getElementById('dialog-actions');
+      actions.innerHTML = '';
+
+      buttons.forEach(btnCfg => {
+        const b = document.createElement('button');
+        b.textContent = btnCfg.label;
+        b.className = btnCfg.className;
+        b.onclick = btnCfg.onClick;
+        actions.appendChild(b);
+      });
+
+      const modal = document.getElementById('dialog-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModal(id) {
+      const modal = document.getElementById(id);
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // 啟動應用程式
+    window.addEventListener('DOMContentLoaded', () => {
+      loadSheetSyncConfig();
+      loadDatabase();
+      selectTable('GAME', 0); // 預設打開核心樞紐表 GAME 並選取 Cyberpunk 2077 展示關聯
+    });
+  </script>
+</body>
+</html>
