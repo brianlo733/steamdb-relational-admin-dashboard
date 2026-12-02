@@ -1024,18 +1024,26 @@ function jsonResponse(obj) {
       }
     }
 
-    async function pullAllTablesFromGoogleSheet() {
+    async function pullAllTablesFromGoogleSheet(options = {}) {
+      const { silent = false } = options;
+
       if (!syncConfig.url) {
-        openSheetSyncModal();
-        showToast("請先設定 Google Apps Script Web App URL", true);
+        if (!silent) {
+          openSheetSyncModal();
+          showToast("請先設定 Google Apps Script Web App URL", true);
+        }
         return;
       }
 
       const btn = document.getElementById("pull-all-sheet-btn");
-      const originalHtml = btn.innerHTML;
-      btn.disabled = true;
-      btn.classList.add("opacity-60");
-      btn.innerHTML = `<span>讀取全部中...</span>`;
+      const originalHtml = btn ? btn.innerHTML : "";
+      if (btn) {
+        btn.disabled = true;
+        btn.classList.add("opacity-60");
+        if (!silent) {
+          btn.innerHTML = `<span>讀取全部中...</span>`;
+        }
+      }
 
       try {
         const res = await fetch(syncConfig.url, {
@@ -1049,7 +1057,11 @@ function jsonResponse(obj) {
 
         const data = await res.json();
         if (!data.ok) {
-          showToast(`全部讀取失敗：${data.error}`, true);
+          if (!silent) {
+            showToast(`全部讀取失敗：${data.error}`, true);
+          } else {
+            console.warn("自動讀取 Sheet 失敗：", data.error);
+          }
           return;
         }
 
@@ -1070,16 +1082,24 @@ function jsonResponse(obj) {
         renderTableView();
         renderInspector();
 
-        const missingTip = data.missingTables && data.missingTables.length > 0
-          ? `（略過未建分頁：${data.missingTables.join(", ")}）`
-          : "";
-        showToast(`已從 Google Sheet 一次過載入 ${loadedCount} 張資料表${missingTip}`);
+        if (!silent) {
+          const missingTip = data.missingTables && data.missingTables.length > 0
+            ? `（略過未建分頁：${data.missingTables.join(", ")}）`
+            : "";
+          showToast(`已從 Google Sheet 一次過載入 ${loadedCount} 張資料表${missingTip}`);
+        }
       } catch (err) {
-        showToast(`批次讀取連線失敗：${err.message}`, true);
+        if (!silent) {
+          showToast(`批次讀取連線失敗：${err.message}`, true);
+        } else {
+          console.warn("自動讀取 Sheet 連線失敗：", err.message);
+        }
       } finally {
-        btn.disabled = false;
-        btn.classList.remove("opacity-60");
-        btn.innerHTML = originalHtml;
+        if (btn) {
+          btn.disabled = false;
+          btn.classList.remove("opacity-60");
+          btn.innerHTML = originalHtml;
+        }
       }
     }
     /**
@@ -1715,6 +1735,7 @@ function jsonResponse(obj) {
     renderSidebar();
     renderTableView();
     renderInspector();
+    pullAllTablesFromGoogleSheet({ silent: true });
   </script>
 </body>
 </html>
