@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SteamDB Admin — 關聯式資料庫模擬後台 (ERD Demo)</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -110,6 +111,39 @@
           </svg>
           <span class="hidden md:inline">重置數據</span>
         </button>
+
+        <button type="button" onclick="syncAllTablesToGoogleSheet()" id="sync-all-sheet-btn"
+          class="px-3 py-2 rounded-lg bg-steam-card hover:bg-steam-hover text-amber-300 border border-amber-400/35 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition cursor-pointer"
+          title="將目前全部 16 張資料表一次性同步到 Google Sheet">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
+            <path d="M21 3v5h-5"></path>
+          </svg>
+          <span>全部同步 Sheet</span>
+        </button>
+
+        <button type="button" onclick="pullAllTablesFromGoogleSheet()" id="pull-all-sheet-btn"
+          class="px-3 py-2 rounded-lg bg-steam-card hover:bg-steam-hover text-cyan-300 border border-cyan-400/35 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition cursor-pointer"
+          title="一次過從 Google Sheet 讀取全部 16 張資料表到網站">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>全部讀取 Sheet</span>
+        </button>
+
+        <button type="button" onclick="exportSqliteDbFile()" id="export-db-btn"
+          class="px-3 py-2 rounded-lg bg-steam-card hover:bg-steam-hover text-violet-300 border border-violet-400/35 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition cursor-pointer"
+          title="將目前 16 張資料表匯出為 SQLite (.db) 檔案，可直接於 Letos 開啟">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>匯出 .db</span>
+        </button>
+
       </div>
     </div>
   </header>
@@ -951,6 +985,103 @@ function jsonResponse(obj) {
       }
     }
 
+    async function syncAllTablesToGoogleSheet() {
+      if (!syncConfig.url) {
+        openSheetSyncModal();
+        showToast("請先設定 Google Apps Script Web App URL", true);
+        return;
+      }
+
+      const btn = document.getElementById("sync-all-sheet-btn");
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.classList.add("opacity-60");
+      btn.innerHTML = `<span>同步中...</span>`;
+
+      try {
+        const res = await fetch(syncConfig.url, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "syncAll",
+            tables: db
+          })
+        });
+
+        const data = await res.json();
+        if (!data.ok) {
+          showToast(`全部同步失敗：${data.error}`, true);
+          return;
+        }
+
+        showToast(`${data.message}（已完成全部工作表對齊）`);
+      } catch (err) {
+        showToast(`批次同步連線失敗：${err.message}`, true);
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove("opacity-60");
+        btn.innerHTML = originalHtml;
+      }
+    }
+
+    async function pullAllTablesFromGoogleSheet() {
+      if (!syncConfig.url) {
+        openSheetSyncModal();
+        showToast("請先設定 Google Apps Script Web App URL", true);
+        return;
+      }
+
+      const btn = document.getElementById("pull-all-sheet-btn");
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.classList.add("opacity-60");
+      btn.innerHTML = `<span>讀取全部中...</span>`;
+
+      try {
+        const res = await fetch(syncConfig.url, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "readAllTables",
+            tableNames: Object.keys(SCHEMA)
+          })
+        });
+
+        const data = await res.json();
+        if (!data.ok) {
+          showToast(`全部讀取失敗：${data.error}`, true);
+          return;
+        }
+
+        const fetched = data.tables || {};
+        let loadedCount = 0;
+
+        Object.keys(SCHEMA).forEach(tName => {
+          if (Array.isArray(fetched[tName])) {
+            db[tName] = fetched[tName];
+            loadedCount++;
+          }
+        });
+
+        saveDbLocal();
+        const rows = db[currentTable] || [];
+        selectedRowIndex = rows.length > 0 ? 0 : null;
+        renderSidebar();
+        renderTableView();
+        renderInspector();
+
+        const missingTip = data.missingTables && data.missingTables.length > 0
+          ? `（略過未建分頁：${data.missingTables.join(", ")}）`
+          : "";
+        showToast(`已從 Google Sheet 一次過載入 ${loadedCount} 張資料表${missingTip}`);
+      } catch (err) {
+        showToast(`批次讀取連線失敗：${err.message}`, true);
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove("opacity-60");
+        btn.innerHTML = originalHtml;
+      }
+    }
     /**
      * =========================================================================
      * 4. UI RENDERING (側邊欄、表格、關聯檢視器、ERD 圖譜與 SQL DDL)
@@ -1436,6 +1567,118 @@ function jsonResponse(obj) {
       const btn = document.getElementById('copy-sql-btn-text');
       btn.textContent = '已複製 SQL！';
       setTimeout(() => { btn.textContent = '複製 SQL'; }, 2000);
+    }
+
+    async function exportSqliteDbFile() {
+      if (typeof initSqlJs !== "function") {
+        showToast("未能載入 sql.js，請檢查網路連線或重新整理頁面", true);
+        return;
+      }
+
+      const btn = document.getElementById("export-db-btn");
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.classList.add("opacity-60");
+      btn.innerHTML = `<span>匯出中...</span>`;
+
+      try {
+        const SQL = await initSqlJs({
+          locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
+        });
+
+        const sqliteDb = new SQL.Database();
+        sqliteDb.run("PRAGMA foreign_keys = OFF;");
+
+        // 1. 建立全部 16 張資料表
+        Object.entries(SCHEMA).forEach(([tName, meta]) => {
+          const colDefs = meta.columns.map(c => {
+            const notNull = c.key && c.key.includes("PK") ? " NOT NULL" : "";
+            return `"${c.name}" ${c.sqlType}${notNull}`;
+          });
+          colDefs.push(`PRIMARY KEY (${meta.pk.map(k => `"${k}"`).join(", ")})`);
+          meta.columns.forEach(c => {
+            if (c.fk) {
+              colDefs.push(`FOREIGN KEY ("${c.name}") REFERENCES "${c.fk.table}"("${c.fk.col}") ON DELETE CASCADE`);
+            }
+          });
+          sqliteDb.run(`CREATE TABLE IF NOT EXISTS "${tName}" (${colDefs.join(", ")});`);
+        });
+
+        // 2. 按父表 -> 子表順序寫入目前 db 資料
+        const insertOrder = [
+          "DEVELOPER",
+          "CATEGORY",
+          "PLAYER",
+          "PLAYER_SPEC",
+          "FRIENDSHIP",
+          "GAME",
+          "GAME_CATEGORY",
+          "DLC",
+          "AWARD",
+          "SYSTEM_REQUIREMENT",
+          "RATING",
+          "RECOMMENDATION",
+          "PLAY_HISTORY",
+          "WISHLIST",
+          "COMMUNITY",
+          "COMMUNITY_RESOURCE"
+        ];
+
+        const orderedTables = [
+          ...insertOrder.filter(t => SCHEMA[t]),
+          ...Object.keys(SCHEMA).filter(t => !insertOrder.includes(t))
+        ];
+
+        let insertedRowsCount = 0;
+
+        orderedTables.forEach(tName => {
+          const meta = SCHEMA[tName];
+          const rows = Array.isArray(db[tName]) ? db[tName] : [];
+          if (!meta || rows.length === 0) return;
+
+          const colNames = meta.columns.map(c => c.name);
+          const placeholders = colNames.map(() => "?").join(", ");
+          const stmt = sqliteDb.prepare(
+            `INSERT OR IGNORE INTO "${tName}" (${colNames.map(n => `"${n}"`).join(", ")}) VALUES (${placeholders})`
+          );
+
+          rows.forEach(row => {
+            const values = colNames.map(colName => {
+              const val = row[colName];
+              return val === undefined || val === null ? "" : String(val);
+            });
+            stmt.run(values);
+            insertedRowsCount++;
+          });
+
+          stmt.free();
+        });
+
+        sqliteDb.run("PRAGMA foreign_keys = ON;");
+
+        // 3. 匯出為 .db 檔案並觸發下載
+        const binaryArray = sqliteDb.export();
+        sqliteDb.close();
+
+        const blob = new Blob([binaryArray], { type: "application/x-sqlite3" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        const stamp = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `steam_erd_${stamp}.db`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+
+        showToast(`已匯出 steam_erd_${stamp}.db（共寫入 ${insertedRowsCount} 筆紀錄）`);
+      } catch (err) {
+        showToast(`匯出 .db 失敗：${err.message}`, true);
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove("opacity-60");
+        btn.innerHTML = originalHtml;
+      }
     }
 
     function openDialog(title, msg, buttons) {
